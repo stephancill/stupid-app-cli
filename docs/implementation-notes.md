@@ -28,6 +28,18 @@ The current project plan and architecture live in `docs/engineering-handover.md`
   `version` job rejected it (tag `v0.0.36` against `productVersion` `0.0.35`), nothing was
   built or published, and the tag was deleted before retagging the release commit.
 
+### Verification
+
+- The `v0.0.36` tag run passed all four jobs: `version`, `macos`, `linux` and `publish`.
+- The GitHub release has the four versionless assets and their SHA-256 in its notes:
+  - CLI (macOS): `76bdbb197dbd853c7d9046f8ae18760ccee70b1d11bb391ee9edf80b91b18649`.
+  - GUI (macOS): `20ec6882153a98d880671eabe33cd93e4acfd15161b4d50c39166c80b454877c`.
+  - Linux package: `5d484c422a44ba2b36a9e56675c5d5c5acc3042e025c73483499f8a96e40ad03`.
+- The public store URL (`packages/stupid-app-linux-x86_64.tar.gz`) serves a package with the
+  same SHA-256 after the workflow's cache purge.
+- The local installation was replaced atomically from the published assets; it reports
+  `stupid-app 0.0.36` and both checksums match.
+
 ## 2026-11-28 - Release Workflow For All Platforms
 
 ### Summary
@@ -64,7 +76,7 @@ The current project plan and architecture live in `docs/engineering-handover.md`
   S3 credentials are the token id and the SHA-256 of its value) and checked before use: the
   zone lookup and a purge succeeded, and a throwaway object was written (200) and deleted
   (204). R2 tokens cannot be narrowed to the `packages/` prefix.
-- `publish` has not run yet; the next `v*` tag is its first real run.
+- `publish` first ran for real on the `v0.0.36` tag (release entry above) and passed.
 
 ## 2026-11-28 - Release 0.0.35: Release-Configuration Runs
 
