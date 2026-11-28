@@ -16,6 +16,18 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-11-28 - Release 0.0.36: First Workflow-Published Release
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.35` to `0.0.36`. No command, option or
+  behaviour of the CLI changed; this release ships the release workflow (next entry) and is
+  the first one built and published by it (tag push → `version`, `macos`, `linux`,
+  `publish`). Asset names and install instructions are unchanged.
+- A first `v0.0.36` tag was pushed by mistake on the unbumped commit; the workflow's
+  `version` job rejected it (tag `v0.0.36` against `productVersion` `0.0.35`), nothing was
+  built or published, and the tag was deleted before retagging the release commit.
+
 ## 2026-11-28 - Release Workflow For All Platforms
 
 ### Summary
