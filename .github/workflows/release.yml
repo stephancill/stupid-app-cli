@@ -1,0 +1,201 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: Publish the GitHub release and the store package (otherwise build only).
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: version
+        name: Read the product version and check it against the tag
+        run: |
+          version=$(sed -n 's/.*static let productVersion = "\(.*\)".*/\1/p' Sources/stupid-app/StupidApp.swift)
+          if [ -z "$version" ]; then
+            echo "::error::StupidApp.productVersion not found in Sources/stupid-app/StupidApp.swift"
+            exit 1
+          fi
+          if [ "${GITHUB_REF_TYPE}" = "tag" ] && [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match productVersion ${version}; bump StupidApp.productVersion or retag."
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  macos:
+    needs: version
+    runs-on: xcode-27
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.app/Contents/Developer
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+      - name: Build the CLI and GUI
+        run: |
+          swift build -c release --product stupid-app
+          swift build -c release --product stupid-app-gui
+      - name: Stage versionless assets
+        run: |
+          mkdir -p dist
+          cp .build/release/stupid-app dist/stupid-app-macos-arm64
+          cp .build/release/stupid-app-gui dist/stupid-app-gui-macos-arm64
+          reported=$(dist/stupid-app-macos-arm64 --version | head -1)
+          if [ "$reported" != "stupid-app ${VERSION}" ]; then
+            echo "::error::The macOS build reports '${reported}', expected 'stupid-app ${VERSION}'"
+            exit 1
+          fi
+          shasum -a 256 dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: macos-arm64
+          path: dist/
+          if-no-files-found: error
+
+  linux:
+    needs: version
+    runs-on: ubuntu-24.04
+    container: swift:6.4.2-noble
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build the CLI and the macro plugin with a static standard library
+        run: |
+          swift --version
+          swift build -c release --static-swift-stdlib --product stupid-app
+          (cd Tools/StupidAppMacros && swift build -c release --static-swift-stdlib)
+      - name: Package stupid-app-linux-x86_64.tar.gz
+        run: |
+          set -euo pipefail
+          stage=$(mktemp -d)
+          cp "$(swift build -c release --show-bin-path)/stupid-app" "$stage/stupid-app"
+          cp "$(cd Tools/StupidAppMacros && swift build -c release --show-bin-path)/stupid-app-macros" "$stage/stupid-app-macros"
+          cp THIRD_PARTY_NOTICES.md "$stage/THIRD_PARTY_NOTICES.md"
+          cp Tools/StupidAppMacros/Sources/VendoredFoundationMacros/LICENSE.md "$stage/swift-foundation-LICENSE.md"
+          reported=$("$stage/stupid-app" --version | head -1)
+          if [ "$reported" != "stupid-app ${VERSION}" ]; then
+            echo "::error::The Linux build reports '${reported}', expected 'stupid-app ${VERSION}'"
+            exit 1
+          fi
+          mkdir -p dist
+          tar -czf dist/stupid-app-linux-x86_64.tar.gz -C "$stage" \
+            stupid-app stupid-app-macros THIRD_PARTY_NOTICES.md swift-foundation-LICENSE.md
+          tar -tzvf dist/stupid-app-linux-x86_64.tar.gz
+          sha256sum dist/*
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-x86_64
+          path: dist/
+          if-no-files-found: error
+
+  publish:
+    needs: [version, macos, linux]
+    if: github.event_name == 'push' || inputs.publish
+    runs-on: ubuntu-24.04
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      TAG: v${{ needs.version.outputs.version }}
+      GH_TOKEN: ${{ github.token }}
+      STORE_OBJECT: packages/stupid-app-linux-x86_64.tar.gz
+      STORE_PUBLIC_URL: https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-x86_64.tar.gz
+      STUPIDSIM_STORE_URL: ${{ secrets.STUPIDSIM_STORE_URL }}
+      STUPIDSIM_STORE_KEY_ID: ${{ secrets.STUPIDSIM_STORE_KEY_ID }}
+      STUPIDSIM_STORE_SECRET: ${{ secrets.STUPIDSIM_STORE_SECRET }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_CACHE_PURGE_TOKEN }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Require the publishing secrets
+        run: |
+          missing=""
+          for name in STUPIDSIM_STORE_URL STUPIDSIM_STORE_KEY_ID STUPIDSIM_STORE_SECRET CLOUDFLARE_API_TOKEN; do
+            if [ -z "${!name}" ]; then missing="$missing $name"; fi
+          done
+          if [ -n "$missing" ]; then
+            echo "::error::Missing repository secrets:${missing} (CLOUDFLARE_API_TOKEN comes from the CLOUDFLARE_CACHE_PURGE_TOKEN secret)"
+            exit 1
+          fi
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Assets and checksums
+        run: |
+          cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
+          for asset in stupid-app-macos-arm64 stupid-app-gui-macos-arm64 stupid-app-linux-x86_64.tar.gz THIRD_PARTY_NOTICES.md; do
+            test -f "dist/$asset" || { echo "::error::Missing asset $asset"; exit 1; }
+          done
+          (cd dist && sha256sum stupid-app-macos-arm64 stupid-app-gui-macos-arm64 stupid-app-linux-x86_64.tar.gz) > checksums.txt
+          cat checksums.txt
+      - name: Create the GitHub release
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            echo "::error::Release $TAG already exists; delete it or bump the version."
+            exit 1
+          fi
+          {
+            echo "stupid-app ${VERSION}. Changes: see docs/implementation-notes.md at ${TAG}."
+            echo
+            echo "Assets: \`stupid-app-macos-arm64\` and \`stupid-app-gui-macos-arm64\` (Apple Silicon macOS), \`stupid-app-linux-x86_64.tar.gz\` (x86-64 Ubuntu 24.04, Swift standard library linked statically), \`THIRD_PARTY_NOTICES.md\`."
+            echo
+            echo "SHA-256:"
+            while read -r sum name; do echo "- \`${name}\`: \`${sum}\`"; done < checksums.txt
+          } > notes.md
+          gh release create "$TAG" \
+            dist/stupid-app-macos-arm64 dist/stupid-app-gui-macos-arm64 \
+            dist/stupid-app-linux-x86_64.tar.gz dist/THIRD_PARTY_NOTICES.md \
+            --title "stupid-app ${TAG} for Apple Silicon macOS" --notes-file notes.md
+      - name: Upload the Linux package to the stupid simulator store
+        run: |
+          code=$(curl -sS -o /dev/null -w "%{http_code}" \
+            --aws-sigv4 "aws:amz:auto:s3" \
+            --user "${STUPIDSIM_STORE_KEY_ID}:${STUPIDSIM_STORE_SECRET}" \
+            -H "Content-Type: application/gzip" \
+            -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
+            --upload-file dist/stupid-app-linux-x86_64.tar.gz \
+            "${STUPIDSIM_STORE_URL%/}/${STORE_OBJECT}")
+          if [ "$code" != "200" ]; then
+            echo "::error::Store upload failed with HTTP $code"
+            exit 1
+          fi
+      - name: Purge the cached store URL and verify the public package
+        run: |
+          zone=$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
+            "https://api.cloudflare.com/client/v4/zones?name=stupidtech.net" | jq -r '.result[0].id')
+          if [ -z "$zone" ] || [ "$zone" = "null" ]; then
+            echo "::error::Could not resolve the stupidtech.net zone with the purge token"
+            exit 1
+          fi
+          curl -fsS -X POST -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+            --data "{\"files\":[\"${STORE_PUBLIC_URL}\"]}" \
+            "https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache" | jq -e '.success' >/dev/null
+          expected=$(grep ' stupid-app-linux-x86_64.tar.gz$' checksums.txt | cut -d' ' -f1)
+          for attempt in 1 2 3 4 5 6; do
+            actual=$(curl -fsSL "$STORE_PUBLIC_URL" | sha256sum | cut -d' ' -f1)
+            if [ "$actual" = "$expected" ]; then
+              echo "Public store package matches ${expected}"
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::Public store package is ${actual}, expected ${expected}"
+          exit 1

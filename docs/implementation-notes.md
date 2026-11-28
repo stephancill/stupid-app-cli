@@ -16,6 +16,29 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-11-28 - Release Workflow For All Platforms
+
+### Summary
+
+- New `.github/workflows/release.yml`: a `v*` tag push builds and publishes the release that
+  was previously assembled by hand on two hosts. Jobs: `version` (tag must equal
+  `StupidApp.productVersion`), `macos` (`xcode-27` runner pinned to Xcode 27.0, the same
+  build as the maintainer's host, CLI and GUI), `linux` (`swift:6.4.2-noble` container,
+  static standard library, CLI plus macro plugin, the vendored swift-foundation licence) and
+  `publish` (GitHub release with versionless assets and SHA-256 notes, store upload with
+  SigV4 to R2, Cloudflare cache purge through the API, public-URL checksum check).
+- `workflow_dispatch` builds without publishing unless `publish` is set, so the build jobs
+  can be checked from a branch head.
+- AGENTS.md's release step 5 now describes the workflow, its required secrets
+  (`STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`, `STUPIDSIM_STORE_SECRET`,
+  `CLOUDFLARE_CACHE_PURGE_TOKEN`) and its failure modes. The local-install step is unchanged.
+
+### Decisions
+
+- `publish` fails if the release exists or a secret is missing, rather than skipping the
+  store or overwriting a release.
+- The `xcode-27` runner image is a GitHub preview; queueing delays are possible.
+
 ## 2026-11-28 - Release 0.0.35: Release-Configuration Runs
 
 ### Summary
@@ -24,9 +47,10 @@ The current project plan and architecture live in `docs/engineering-handover.md`
   `StupidApp.productVersion` from `0.0.34` to `0.0.35`. Asset names and the release process
   are unchanged.
 - Built from a `git archive` of the release commit (macOS, Swift 6.4; Linux on x86-64
-  Ubuntu 24.04, Swift 6.4.2). The Linux package's `swift-foundation-LICENSE.md` was taken
-  from the 0.0.34 package (same upstream Apache 2.0 text), because the build host's
-  checkouts no longer contain it.
+  Ubuntu 24.04, Swift 6.4.2). The Linux package's `swift-foundation-LICENSE.md` was copied
+  from the 0.0.34 package; it is byte-identical to the vendored
+  `Tools/StupidAppMacros/Sources/VendoredFoundationMacros/LICENSE.md`, which the release
+  workflow (next entry) now packages directly.
 
 ### Verification
 

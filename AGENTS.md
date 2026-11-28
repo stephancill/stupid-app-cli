@@ -151,36 +151,36 @@ Publishing a new `stupid-app` version:
      tag a release whose own process documentation is stale.
 4. Commit the release (version bump plus all documentation updates), then tag and
    push: `git tag -a v<version> -m "stupid-app <version>" && git push origin v<version>`.
-5. Include `THIRD_PARTY_NOTICES.md` as a release asset for the bundled native
-   dependencies, retaining their licenses. Create the GitHub release with
-   **versionless asset names** so the install instructions in `README.md` never pin a version and require an update. Build the
-   binaries to filenames without the version and attach them under those exact names —
-   the CLI ships together with its companion macOS GUI (`stupid-app-gui`) so
-   `stupid-app gui` can find it beside `stupid-app`:
-
-   ```bash
-   gh release create v<version> /tmp/stupid-app-macos-arm64 /tmp/stupid-app-gui-macos-arm64 \
-     /tmp/stupid-app-linux-x86_64.tar.gz THIRD_PARTY_NOTICES.md \
-     --title "stupid-app v<version> for Apple Silicon macOS" --notes "..."
-   ```
+5. The tag push runs `.github/workflows/release.yml`, which builds and publishes every
+   platform. Watch it (`gh run watch`) and fix any failure before announcing the release:
+   - `version` fails unless the tag is `v<StupidApp.productVersion>`.
+   - `macos` builds `stupid-app` and `stupid-app-gui` with `swift build -c release` on the
+     `xcode-27` runner (Xcode 27.0, `/Applications/Xcode_27.app`) and checks the reported
+     version.
+   - `linux` builds in the `swift:6.4.2-noble` container (x86-64 Ubuntu 24.04, Swift 6.4.2):
+     `swift build -c release --static-swift-stdlib --product stupid-app` and, in
+     `Tools/StupidAppMacros`, `swift build -c release --static-swift-stdlib`. The tarball holds
+     `stupid-app`, `stupid-app-macros`, `THIRD_PARTY_NOTICES.md` and the vendored
+     swift-foundation licence
+     (`Tools/StupidAppMacros/Sources/VendoredFoundationMacros/LICENSE.md`, as
+     `swift-foundation-LICENSE.md`).
+   - `publish` creates the GitHub release with **versionless asset names** and their SHA-256
+     in the notes (`stupid-app-macos-arm64`, `stupid-app-gui-macos-arm64`,
+     `stupid-app-linux-x86_64.tar.gz`, `THIRD_PARTY_NOTICES.md`), uploads the Linux package to
+     stupid simulator's store as `packages/stupid-app-linux-x86_64.tar.gz` (which
+     `scripts/cloud-setup.sh` installs), purges that URL from Cloudflare's cache and checks the
+     public URL's SHA-256 matches the asset. It fails if the release already exists.
+   - `publish` needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
+     `STUPIDSIM_STORE_SECRET` (the store writer key) and `CLOUDFLARE_CACHE_PURGE_TOKEN` (Zone
+     Read and Cache Purge on `stupidtech.net`), and fails loudly when one is missing.
+   - A manual run (`gh workflow run release.yml`) only builds; pass `-f publish=true` to
+     publish from a branch head.
 
    The README install commands use
    `releases/latest/download/stupid-app-macos-arm64` and
    `releases/latest/download/stupid-app-gui-macos-arm64`; because the asset names carry
    no version, the `latest` download keeps working across releases without editing the
-   README. Keep the asset names stable (`stupid-app-macos-arm64`,
-   `stupid-app-gui-macos-arm64`, `stupid-app-linux-x86_64.tar.gz`) on every release.
-
-   The Linux asset is built on x86-64 Ubuntu 24.04 from a `git archive` of the release
-   commit: `swift build -c release --static-swift-stdlib --product stupid-app` and, in
-   `Tools/StupidAppMacros`, `swift build -c release --static-swift-stdlib`; the tarball holds
-   `stupid-app`, `stupid-app-macros`, `THIRD_PARTY_NOTICES.md` and the vendored
-   swift-foundation `LICENSE.md` (as `swift-foundation-LICENSE.md`). Also upload it to stupid
-   simulator's store as `packages/stupid-app-linux-x86_64.tar.gz`, which
-   `scripts/cloud-setup.sh` installs. Then purge that URL from Cloudflare's cache, which otherwise keeps serving the previous
-   package to `cloud-setup.sh` (and to CI) for hours:
-   `cf cache purge --zone stupidtech.net --force --body '{"files":["https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-x86_64.tar.gz"]}'`,
-   and check the public URL's SHA-256 matches the asset.
+   README. Keep the asset names stable on every release.
 6. Update the local installation from the published release assets using an atomic
    replacement, then verify both the reported version and checksum. Download each asset
    to a sibling `.new` path, set it executable, verify it before replacement, and only
