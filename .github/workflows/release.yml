@@ -75,6 +75,9 @@ jobs:
     needs: version
     runs-on: ubuntu-24.04
     container: swift:6.4.2-noble
+    defaults:
+      run:
+        shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
