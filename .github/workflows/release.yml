@@ -78,6 +78,11 @@ jobs:
     env:
       VERSION: ${{ needs.version.outputs.version }}
     steps:
+      - name: Build prerequisites (docs/clean-host-setup.md)
+        run: |
+          apt-get update -qq
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+            git libssl-dev libsqlite3-dev libzstd-dev libxml2-dev libicu-dev zlib1g-dev pkg-config
       - uses: actions/checkout@v4
       - name: Build the CLI and the macro plugin with a static standard library
         run: |
