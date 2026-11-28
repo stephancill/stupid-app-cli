@@ -39,6 +39,21 @@ The current project plan and architecture live in `docs/engineering-handover.md`
   store or overwriting a release.
 - The `xcode-27` runner image is a GitHub preview; queueing delays are possible.
 
+### Verification
+
+- Three build-only `workflow_dispatch` runs on `main`. The first failed in `linux`: the
+  `swift:6.4.2-noble` image has no OpenSSL headers (`openssl/pem.h` for `CLockdownTLS`), so
+  the job now installs the development packages from `docs/clean-host-setup.md`. The second
+  compiled but failed packaging: the container's default `sh` rejects `set -o pipefail`, so
+  the job's default shell is bash. The third passed `version`, `macos` (about 4.5 min) and
+  `linux`, with `publish` skipped, and both builds reported `stupid-app 0.0.35`.
+- The publishing secrets were created as two new scoped Cloudflare tokens (Cache Purge plus
+  Zone Read on the `stupidtech.net` zone; R2 bucket-item write on `stupidsim-runtimes`, whose
+  S3 credentials are the token id and the SHA-256 of its value) and checked before use: the
+  zone lookup and a purge succeeded, and a throwaway object was written (200) and deleted
+  (204). R2 tokens cannot be narrowed to the `packages/` prefix.
+- `publish` has not run yet; the next `v*` tag is its first real run.
+
 ## 2026-11-28 - Release 0.0.35: Release-Configuration Runs
 
 ### Summary
