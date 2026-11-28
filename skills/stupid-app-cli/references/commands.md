@@ -220,10 +220,15 @@ a `SIGKILL` from excessive logging is surfaced directly.
 ## run
 
 ```text
-stupid-app run [--usb|--network|--simulator|--mac] [--udid <udid>] [--sdk-id <id>] [--swift <path>] [--usbmux <addr>] [--home <dir>]
+stupid-app run [--usb|--network|--simulator|--mac] [--udid <udid>] [--configuration debug|release] [--sdk-id <id>] [--swift <path>] [--usbmux <addr>] [--home <dir>]
 ```
 
 Builds, signs once (Apple Development), packages, installs, and launches.
+
+- `--configuration` — `debug` (default) or `release`. A release build is optimized
+  (SwiftPM `-c release`) but still development-signed with `get-task-allow=true`; use it
+  to check performance or device CPU limits. Its `.app`, `.ipa` and `--mac` install live
+  under `.build/<triple>/release/`, separate from the debug ones.
 
 - `--usb` — install over a USB-connected device.
 - `--network` — discover over mDNS, open a process-local CoreDevice tunnel,

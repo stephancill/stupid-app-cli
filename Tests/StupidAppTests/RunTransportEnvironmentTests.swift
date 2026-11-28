@@ -13,6 +13,19 @@ struct RunTransportEnvironmentTests {
       pairingDirectory: URL(fileURLWithPath: "/nonexistent/pairing"))
   }
 
+  @Test("Run builds debug by default and release on request")
+  func buildConfigurationOption() throws {
+    let defaultCommand = try RunCommand.parse(["--network", "--udid", "test-device"])
+    #expect(defaultCommand.configuration == .debug)
+    let release = try RunCommand.parse([
+      "--network", "--udid", "test-device", "--configuration", "release",
+    ])
+    #expect(release.configuration == .release)
+    #expect(throws: (any Error).self) {
+      try RunCommand.parse(["--network", "--udid", "test-device", "--configuration", "fast"])
+    }
+  }
+
   @Test("USB deployment still validates the explicit privilege boundary")
   func usbRetainsHelper() throws {
     let command = try RunCommand.parse(["--usb", "--sudo", "/nonexistent/sudo"])

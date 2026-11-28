@@ -16,6 +16,54 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-11-28 - Release 0.0.35: Release-Configuration Runs
+
+### Summary
+
+- Ships `run --configuration debug|release` (entry below). Bumped
+  `StupidApp.productVersion` from `0.0.34` to `0.0.35`. Asset names and the release process
+  are unchanged.
+- Built from a `git archive` of the release commit (macOS, Swift 6.4; Linux on x86-64
+  Ubuntu 24.04, Swift 6.4.2). The Linux package's `swift-foundation-LICENSE.md` was taken
+  from the 0.0.34 package (same upstream Apache 2.0 text), because the build host's
+  checkouts no longer contain it.
+
+### Verification
+
+- `swift test`: every suite passed except one run of `UserspaceIPTests.largeTransfer`
+  ("usbmuxd closed the connection") under the full parallel suite; it passed 3 of 3 runs on
+  its own (about 23 s each), so it is load-sensitive rather than affected by this change.
+  The skill-creator validation passed for `skills/stupid-app-cli`.
+- Both builds report `stupid-app 0.0.35`.
+- CLI (macOS) SHA-256: `c6489577930a623ba9ff6eef80f17e6b0f485ab3bc1e19c8c6bc23e3ca23673b`.
+- GUI (macOS) SHA-256: `3f9b200a2fb55498a4ef20b62160c295fd00983dab4e138e7634363918247640`.
+- Linux package SHA-256: `4641de6a42f85b3084b5ae2b19f0cc36ec08ff301874a509d7cb165ff92597da`.
+
+## 2026-11-28 - `run --configuration debug|release`
+
+### Summary
+
+- `run` hard-coded a debug build, so every device install was unoptimized (`-Onone`). An app
+  on a 2-core Apple TV was terminated by tvOS for CPU usage (`cpu_resource`) during playback,
+  and there was no way to install an optimized build to tell whether the debug build was the
+  cause. `run` now takes `--configuration debug|release` (default `debug`), the same option
+  and type `build` already has (`BuildCommand.Configuration`).
+- The configuration flows into both `Packer` calls (device and simulator) and the IPA
+  directory (`.build/<triple>/<configuration>`). Signing is unchanged: device runs stay
+  development-signed (`get-task-allow=true`, Apple Development identity and profile), and
+  the signing kind remains separate from the build configuration. A release `--mac` install
+  lives in `.build/arm64-apple-ios/release/.MacInstall`, separate from the debug one.
+
+### Verification
+
+- `swift test --filter RunTransportEnvironmentTests`: 3 tests passed, including the new
+  "Run builds debug by default and release on request" (default, `release`, and rejection
+  of an unknown value).
+- A tvOS app installed over the network with `run --network --configuration release`: the
+  packer assembled `.build/arm64-apple-tvos/release/<Product>.app`, it was
+  development-signed and the install was verified on the device (launch still needs the
+  developer disk image, as before).
+
 ## 2026-11-28 - Release 0.0.34: Dynamic Frameworks
 
 ### Summary

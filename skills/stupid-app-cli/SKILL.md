@@ -247,7 +247,8 @@ imported SDK (default `stupid-app-ios`) and `--swift` to point at a specific
 stupid-app run --usb [--udid <udid>] [--usbmux /var/run/usbmuxd]
 ```
 
-Builds a debug app, derives development entitlements (`get-task-allow=true`),
+Builds a debug app (`--configuration release` for an optimized one, still
+development-signed), derives development entitlements (`get-task-allow=true`),
 signs once with the stored Apple Development identity, packages, installs, and
 launches. Before building, `run` resolves the target device and preflights every
 development profile (app + extensions) against that device's UDID, team, and

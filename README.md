@@ -100,6 +100,8 @@ stupid-app run --usb                Build, sign, install, and launch over USB
 stupid-app run --network --udid ... Build, sign, install, and launch over the network
 stupid-app run --simulator [--udid] Build, ad-hoc sign, install, and launch in a simulator
 stupid-app run --mac                Build, sign, install, and launch an iOS app on this Mac
+stupid-app run ... --configuration release
+                                    Same, with an optimized build (still development-signed)
 stupid-app simulators               List simulator runtimes and devices (x86Sim's on Linux)
 stupid-app release preflight         Local gates before upload (versions + export compliance)
 stupid-app release archive          Build, sign (once, no timestamps), package the IPA
@@ -184,6 +186,9 @@ files when run in a project directory.
 Wireless deployment uses `stupid-app run --network --udid <udid>` on macOS and
 Linux. Pair the phone once, keep it unlocked on the same network, and use that
 command for daily development. The GUI's wireless Run uses the same workflow.
+`run` builds debug by default; add `--configuration release` to install an optimized
+build, for example to check performance or CPU limits on a device. It is still
+development-signed (`get-task-allow=true`), not a TestFlight build.
 
 Device pairing and USB commands have host-specific setup requirements. Consult
 `stupid-app device pair --help` and `stupid-app run --help` when setting them up.

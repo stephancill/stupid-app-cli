@@ -628,8 +628,8 @@ stupid-app signing setup --kind distribution
 stupid-app signing setup --kind development
 stupid-app devices
 stupid-app device pair --usb
-stupid-app run --usb [--udid <udid>]
-stupid-app run --network --udid <udid>
+stupid-app run --usb [--udid <udid>] [--configuration debug|release]
+stupid-app run --network --udid <udid> [--configuration debug|release]
 stupid-app release archive
 stupid-app release upload [--wait]
 stupid-app release new-build

@@ -38,6 +38,15 @@ struct RunCommand: AsyncParsableCommand {
   var udid: String?
 
   @Option(
+    name: .customLong("configuration"),
+    help: "Build configuration (debug|release). Release builds are still development-signed.")
+  var configuration: BuildCommand.Configuration = .debug
+
+  var buildConfiguration: BuildConfiguration {
+    configuration == .release ? .release : .debug
+  }
+
+  @Option(
     name: .customLong("sdk-id"),
     help: "Imported Swift SDK identifier (bundle hosts; default stupid-app-ios).")
   var sdkID: String = "stupid-app-ios"
@@ -155,7 +164,7 @@ struct RunCommand: AsyncParsableCommand {
         bundleID: bundleID, deviceUDID: targetUDID)
     }
 
-    // 1. Build the unsigned app (debug configuration).
+    // 1. Build the unsigned app in the selected configuration.
     if case .importedBundle = toolchain.sdkInput {
       guard SDKVersion.isInstalled(sdkID: sdkID, swiftPath: resolvedSwift) else {
         throw SDKVersion.Error.sdkNotInstalled(sdkID)
@@ -170,7 +179,7 @@ struct RunCommand: AsyncParsableCommand {
       sdkID: sdkID,
       sdkInput: toolchain.sdkInput,
       sdkVersion: toolchain.hostSDKVersion,
-      buildConfiguration: .debug
+      buildConfiguration: buildConfiguration
     )
     let unsignedApp = try packer.pack()
     print("Assembled unsigned \(unsignedApp.path)")
@@ -179,7 +188,8 @@ struct RunCommand: AsyncParsableCommand {
     // each nested extension first, then the app in deep mode.
     let ipaDir =
       projectRoot
-      .appendingPathComponent(".build/\(platform.targetTriple)/debug", isDirectory: true)
+      .appendingPathComponent(
+        ".build/\(platform.targetTriple)/\(buildConfiguration.rawValue)", isDirectory: true)
     var ipaURL: URL
     var signedAppURL: URL
     if plan.extensions.isEmpty {
@@ -341,7 +351,7 @@ struct RunCommand: AsyncParsableCommand {
       sdkID: simulatorSDKID,
       sdkInput: toolchain.sdkInput,
       sdkVersion: toolchain.hostSDKVersion,
-      buildConfiguration: .debug
+      buildConfiguration: buildConfiguration
     )
     let unsignedApp = try packer.pack()
     print("Assembled unsigned \(unsignedApp.path)")
