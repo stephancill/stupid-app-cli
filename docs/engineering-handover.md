@@ -727,7 +727,9 @@ Adapt the design in xtool's `Sources/PackLib`:
 
 1. Ask SwiftPM for machine-readable package description and dependency data: `describe`
    for the root, and when it declares dependencies, `show-dependencies` for the resolved
-   graph plus `describe` for each dependency checkout.
+   graph plus `describe` for each dependency checkout. These reads keep up to 64 MiB of
+   output (`Planner.packageJSONOutputBytes`), not the process runner's default 20 KB: a
+   package with many targets, such as swift-nio, describes itself in about 60 KB.
 2. Select the configured application library product.
 3. Create a synthetic executable target that depends on that product.
 4. Build it with the imported `arm64-apple-ios` Swift SDK.
