@@ -16,6 +16,33 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-01 - Package Descriptions Larger Than 20 KB
+
+### Summary
+
+- `stupid-app build` failed with "`swift package describe` produced malformed output" for
+  apps depending on swift-nio (here through an SSH library). The planner reads
+  `swift package describe` and `show-dependencies` through `ProcessRunner`, which keeps the
+  last 20 KB of each stream by default; swift-nio's `describe` is about 59 KB, so the JSON
+  was cut and failed to decode.
+- Both reads now keep up to 64 MiB (`Planner.packageJSONOutputBytes`). The default stays
+  20 KB for every other process, whose output is only reported, not parsed.
+- `describePackage(at:)` and `PackageDump` are internal rather than private, for the test.
+
+### Verification
+
+- New `PackageDescriptionSizeTests` describes a generated package with 200 targets and
+  products (its `describe` output is larger than 20 KB). It fails with the malformed-output
+  error on the previous `Planner.swift` and passes with the change (Linux, Swift 6.4.2).
+- A release build with the change built an app depending on Citadel, swift-nio,
+  swift-nio-ssh and swift-nio-transport-services for the device and the simulator; 0.0.36
+  fails on the same app with the malformed-output error.
+- On Linux the `StupidAppTests` target doesn't compile (existing `String.write(to:)` calls
+  without `atomically:` in `MacCompatibilityRunnerTests` and the release tests), so the
+  BuildCore tests ran with that target left out of a local copy of the manifest.
+  `PackageDependencyTests` "changing the pinned versions changes the layout hash" fails
+  there with "Could not launch 'swift'" before and after the change.
+
 ## 2026-11-28 - Release 0.0.36: First Workflow-Published Release
 
 ### Summary

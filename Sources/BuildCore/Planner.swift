@@ -125,7 +125,8 @@ public struct Planner: Sendable {
         }
         let result = try ProcessRunner.run(
             executable: HostInfo.resolveExecutable(swiftPath),
-            arguments: ["package", "--package-path", projectRoot.path, "show-dependencies", "--format", "json"]
+            arguments: ["package", "--package-path", projectRoot.path, "show-dependencies", "--format", "json"],
+            configuration: .init(maxOutputBytes: Self.packageJSONOutputBytes)
         )
         guard result.succeeded else {
             throw BuildError.dependencyResolutionFailed(result.failureOutput)
@@ -150,10 +151,16 @@ public struct Planner: Sendable {
         return PackageGraph(rootIdentity: tree.identity, packages: packages)
     }
 
-    private func describePackage(at url: URL) throws -> PackageDump {
+    /// The most JSON kept from `describe` and `show-dependencies`. Their output grows with a
+    /// package's targets and products (swift-nio's `describe` is about 60 KB), and keeping only
+    /// the runner's default 20 KB cut the JSON short, which then failed to decode.
+    static let packageJSONOutputBytes = 64 * 1024 * 1024
+
+    func describePackage(at url: URL) throws -> PackageDump {
         let result = try ProcessRunner.run(
             executable: HostInfo.resolveExecutable(swiftPath),
-            arguments: ["package", "--package-path", url.path, "describe", "--type", "json"]
+            arguments: ["package", "--package-path", url.path, "describe", "--type", "json"],
+            configuration: .init(maxOutputBytes: Self.packageJSONOutputBytes)
         )
         guard result.succeeded else {
             throw BuildError.processingFailed("swift package describe", result.failureOutput)
@@ -463,7 +470,7 @@ private struct DependencyNode: Decodable {
     let dependencies: [DependencyNode]
 }
 
-private struct PackageDump: Decodable {
+struct PackageDump: Decodable {
     struct Product: Decodable {
         let name: String
         let targets: [String]
