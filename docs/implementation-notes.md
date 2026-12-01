@@ -16,6 +16,16 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-01 - Release 0.0.37: Package Descriptions Larger Than 20 KB
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.36` to `0.0.37`. The release ships the
+  package-description fix (next entry): apps whose dependencies describe themselves in more
+  than 20 KB, such as anything depending on swift-nio, build again. No command, option,
+  default, asset name or install instruction changed, so the README and the bundled skill
+  are unchanged.
+
 ## 2026-12-01 - Package Descriptions Larger Than 20 KB
 
 ### Summary
