@@ -16,6 +16,24 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-01 - Releasing From A Workflow Run
+
+### Summary
+
+- The Release workflow can now tag as well as publish, like stupid chatkit's: a manual run
+  on `main` with `publish` checks that `v<productVersion>` isn't tagged yet, builds both
+  platforms, then creates the annotated tag on the commit it built and publishes. A cloud
+  agent session can push branches but not tags (its git proxy refused the `v0.0.37` push with
+  HTTP 403), so it can release this way with `gh workflow run release.yml --ref main -f
+  publish=true`.
+- The tag is pushed with the workflow's token, which GitHub doesn't let start another
+  workflow run, so the tag doesn't publish twice. It's created only after both builds pass,
+  so a failed build leaves no tag. `gh release create --verify-tag` now refuses to create a
+  missing tag rather than tagging the default branch's head.
+- A manual publish no longer runs from any branch head: only `main`, as in stupid chatkit.
+  A manual run without `publish` still only builds, on any branch. Tag pushes are unchanged.
+- `AGENTS.md`'s Release Process describes both ways to publish.
+
 ## 2026-12-01 - Release 0.0.37: Package Descriptions Larger Than 20 KB
 
 ### Summary
