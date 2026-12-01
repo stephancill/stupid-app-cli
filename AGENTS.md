@@ -149,9 +149,15 @@ Publishing a new `stupid-app` version:
    - This `AGENTS.md`: update the Release Process checklist, versioning, asset
      naming, or install/README guidance whenever the release changes them. Do not
      tag a release whose own process documentation is stale.
-4. Commit the release (version bump plus all documentation updates), then tag and
-   push: `git tag -a v<version> -m "stupid-app <version>" && git push origin v<version>`.
-5. The tag push runs `.github/workflows/release.yml`, which builds and publishes every
+4. Commit the release (version bump plus all documentation updates) and get it onto `main`.
+   Then publish it one of two ways:
+   - Run the Release workflow on `main` with `publish`: Actions → Release → Run workflow, or
+     `gh workflow run release.yml --ref main -f publish=true`. It checks that
+     `v<productVersion>` isn't tagged yet, builds, then tags the commit it built
+     (`v<productVersion>`, pushed with the workflow's token) and publishes. Use this where only
+     a branch can be pushed, such as a cloud agent session.
+   - Or tag and push by hand: `git tag -a v<version> -m "stupid-app <version>" && git push origin v<version>`.
+5. Either way `.github/workflows/release.yml` builds and publishes every
    platform. Watch it (`gh run watch`) and fix any failure before announcing the release:
    - `version` fails unless the tag is `v<StupidApp.productVersion>`.
    - `macos` builds `stupid-app` and `stupid-app-gui` with `swift build -c release` on the
@@ -173,8 +179,9 @@ Publishing a new `stupid-app` version:
    - `publish` needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
      `STUPIDSIM_STORE_SECRET` (the store writer key) and `CLOUDFLARE_CACHE_PURGE_TOKEN` (Zone
      Read and Cache Purge on `stupidtech.net`), and fails loudly when one is missing.
-   - A manual run (`gh workflow run release.yml`) only builds; pass `-f publish=true` to
-     publish from a branch head.
+   - A manual run without `publish` only builds, on any branch. With `publish` it runs on
+     `main` only, fails before building if `v<productVersion>` is already tagged, and creates
+     the tag only after both builds pass, just before the release.
 
    The README install commands use
    `releases/latest/download/stupid-app-macos-arm64` and

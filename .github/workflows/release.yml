@@ -1,3 +1,7 @@
+# Builds stupid-app for macOS and Linux and publishes the release. A pushed v<version> tag publishes;
+# so does a manual run on main with publish, which tags the commit itself (like stupid chatkit's Release
+# workflow), for releasing where only a branch can be pushed: Actions → Release → Run workflow, or
+# `gh workflow run release.yml --ref main -f publish=true`. A manual run without publish only builds.
 name: Release
 
 on:
@@ -6,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       publish:
-        description: Publish the GitHub release and the store package (otherwise build only).
+        description: Tag v<productVersion> on this commit (main only) and publish the GitHub release and the store package (otherwise build only).
         type: boolean
         default: false
 
@@ -37,6 +41,19 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
+      - name: Check a manual publish can tag this commit
+        if: github.event_name == 'workflow_dispatch' && inputs.publish
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "::error::A manual publish runs on main only (this run is on ${GITHUB_REF}); merge first, then run it with --ref main."
+            exit 1
+          fi
+          if git ls-remote --exit-code --tags origin "refs/tags/v${VERSION}" >/dev/null; then
+            echo "::error::v${VERSION} is already tagged; bump StupidApp.productVersion for a new release."
+            exit 1
+          fi
 
   macos:
     needs: version
@@ -154,6 +171,14 @@ jobs:
           done
           (cd dist && sha256sum stupid-app-macos-arm64 stupid-app-gui-macos-arm64 stupid-app-linux-x86_64.tar.gz) > checksums.txt
           cat checksums.txt
+      - name: Tag a manual publish
+        if: github.event_name == 'workflow_dispatch'
+        run: |
+          # Pushed with the workflow's token, which doesn't start another run of this workflow.
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$TAG" -m "stupid-app ${VERSION}" "$GITHUB_SHA"
+          git push origin "refs/tags/${TAG}"
       - name: Create the GitHub release
         run: |
           if gh release view "$TAG" >/dev/null 2>&1; then
@@ -168,7 +193,7 @@ jobs:
             echo "SHA-256:"
             while read -r sum name; do echo "- \`${name}\`: \`${sum}\`"; done < checksums.txt
           } > notes.md
-          gh release create "$TAG" \
+          gh release create "$TAG" --verify-tag \
             dist/stupid-app-macos-arm64 dist/stupid-app-gui-macos-arm64 \
             dist/stupid-app-linux-x86_64.tar.gz dist/THIRD_PARTY_NOTICES.md \
             --title "stupid-app ${TAG} for Apple Silicon macOS" --notes-file notes.md
