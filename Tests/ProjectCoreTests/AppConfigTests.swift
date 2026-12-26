@@ -215,6 +215,24 @@ struct AppConfigTests {
         #expect(extensions[0].appIntentsMetadata == "WidgetMetadata/Metadata.appintents")
     }
 
+    @Test("the app's checked-in App Intents metadata decodes and must stay in the project")
+    func appIntentsMetadataPath() throws {
+        let yaml = { (path: String) in
+            """
+            version: 1
+            product: App
+            bundleID: net.example.app
+            deploymentTarget: "17.0"
+            infoPath: Info.plist
+            appIntentsMetadata: \(path)
+            """
+        }
+        #expect(
+            try decode(yaml("AppMetadata/Metadata.appintents")).appIntentsMetadata
+                == "AppMetadata/Metadata.appintents")
+        #expect(throws: ProjectError.self) { try decode(yaml("../Metadata.appintents")) }
+    }
+
     @Test("duplicate extension bundle IDs are rejected")
     func duplicateExtensionBundleIDs() {
         let yaml = """

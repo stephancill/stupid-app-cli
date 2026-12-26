@@ -561,8 +561,14 @@ Initial supported inputs:
 - App Intents and App Shortcuts declared in the app or an extension target. On
   Xcode-present hosts the packer emits the compiler const-values and runs
   `appintentsmetadataprocessor`, packaging `Metadata.appintents` at the bundle root so
-  Siri and the Shortcuts app can discover the declarations. An extension that declares an
-  explicit `appIntentsMetadata` path keeps its checked-in directory instead.
+  Siri and the Shortcuts app can discover the declarations. Imported-SDK builds emit the
+  same const-values and write the metadata themselves (`AppIntentsMetadataWriter`), in the
+  format of Xcode 26's processor (`17B100`), for: intents with literal titles and
+  descriptions, entity parameters, `openAppWhenRun` and `isDiscoverable`, that return no
+  value; `WidgetConfigurationIntent`, `LiveActivityIntent` and `AudioRecordingIntent`;
+  entities without `@Property`; plain `EntityQuery` types; and App Shortcuts whose phrases
+  have no parameters. The app or an extension that declares an explicit
+  `appIntentsMetadata` path keeps its checked-in directory instead.
 - Binary targets that are XCFrameworks with an arm64 library for the build's platform,
   local (`.binaryTarget(path:)`) or remote zipped (`.binaryTarget(url:checksum:)`), of
   either kind (every library in one XCFramework must be the same kind):
@@ -601,10 +607,11 @@ Inputs that must initially fail loudly:
   builds load `stupid-app-macros` for the SDK's own macOS-only macro plugins
   (SwiftUIMacros, SwiftDataMacros, PreviewsMacros); a macro it does not implement fails by
   name (see the 2026-11-18 implementation notes).
-- App Intents declarations on a host without an Xcode toolchain: the packer generates
-  `Metadata.appintents` automatically on Xcode-present hosts, but an imported-SDK build
-  cannot, so a module that declares App Intents then fails loudly rather than producing a
-  bundle the system silently cannot discover.
+- App Intents declarations the packer can't write without an Xcode toolchain (app enums,
+  parameters of other types, returned values, `@available` declarations and others not
+  listed above): the build fails and names the declaration, rather than producing a bundle
+  the system silently cannot discover. A checked-in `appIntentsMetadata` made on a Mac
+  gets past it.
 - Other Apple build-tool outputs not handled by automatic generation or the declared
   `appIntentsMetadata` extension path (e.g. unrecognized catalogs that still require
   Apple tooling).

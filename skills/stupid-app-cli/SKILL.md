@@ -183,9 +183,13 @@ iconPath: Resources/AppIcon.png
 #     infoPath: WidgetExtension-Info.plist
 #     entitlementsPath: WidgetExtension.entitlements
 #     appIntentsMetadata: WidgetMetadata/Metadata.appintents
-#     # appIntentsMetadata is only for checked-in metadata. When a target declares
-#     # App Intents or App Shortcuts, the packer generates Metadata.appintents
-#     # automatically on Xcode-present hosts.
+# appIntentsMetadata (on an extension as above, or at the top level for the app) is
+# only for checked-in metadata. When a target declares App Intents or App Shortcuts,
+# the packer generates Metadata.appintents automatically. Without Xcode it covers
+# intents with literal titles and entity parameters, entities, plain EntityQuery types
+# and App Shortcuts; anything else fails the build by name, and then needs a
+# Metadata.appintents made on a Mac with Xcode.
+# appIntentsMetadata: AppMetadata/Metadata.appintents
 # App Store Connect capabilities to enable on a bundle ID. Each entry maps a
 # source entitlement key to the portal capability type that authorizes it; add an
 # entry here for every entitlement that needs portal provisioning (no code

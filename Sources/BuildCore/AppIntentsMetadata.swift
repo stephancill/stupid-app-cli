@@ -3,14 +3,15 @@ import Foundation
 /// Generates the `Metadata.appintents` directory a bundle needs for the system to
 /// discover App Intents and App Shortcuts. SwiftPM does not run Apple's App Intents
 /// metadata step, so the packer emits Swift compiler const-values (`-emit-const-values`)
-/// and runs the Xcode toolchain's `appintentsmetadataprocessor` against them.
+/// and runs the Xcode toolchain's `appintentsmetadataprocessor` against them, or, without
+/// Xcode, writes the metadata itself (`AppIntentsMetadataWriter`).
 ///
 /// Generation is automatic and scoped per bundle: it runs only when a bundle's module
 /// actually declares an App Intent or App Shortcuts provider, and it fails loudly when
-/// such a module cannot be processed (for example on a host without an Xcode toolchain).
+/// such a module cannot be processed.
 enum AppIntentsMetadata {
-  /// The Xcode-toolchain inputs the processor requires. A `nil` toolchain represents a
-  /// host that cannot generate metadata (imported-SDK builds without Xcode tools).
+  /// The Xcode-toolchain inputs the processor requires. A `nil` toolchain represents an
+  /// imported-SDK build without Xcode tools.
   struct Toolchain: Sendable, Equatable {
     var processorURL: URL
     var toolchainDirectory: URL
@@ -26,6 +27,8 @@ enum AppIntentsMetadata {
     case multipleIntentModules([String])
     case processorFailed(module: String, output: String)
     case outputMissing(module: String)
+    case constValuesMissing(modules: [String])
+    case unsupportedDeclaration(type: String, feature: String)
 
     var description: String {
       switch self {
@@ -47,6 +50,18 @@ enum AppIntentsMetadata {
         return """
           appintentsmetadataprocessor reported success for module '\(module)' but produced \
           no Metadata.appintents/extract.actionsdata.
+          """
+      case .constValuesMissing(let modules):
+        return """
+          The compiler emitted no const-values for \(modules.joined(separator: ", ")), so App \
+          Intents declarations can't be found. Delete .build/stupid-app and build again.
+          """
+      case .unsupportedDeclaration(let type, let feature):
+        return """
+          Can't write App Intents metadata for '\(type)' without Xcode: \(feature) isn't \
+          supported. Without metadata the system ignores the declaration. Simplify it, build \
+          on a Mac with Xcode, or check in a Metadata.appintents made there and name it as \
+          this bundle's appIntentsMetadata in stupid-app.yml.
           """
       }
     }
@@ -131,6 +146,12 @@ enum AppIntentsMetadata {
     bundleDirectory: URL,
     toolchain: Toolchain?
   ) throws -> Bool {
+    guard
+      modules.isEmpty
+        || modules.contains(where: {
+          !constValueFiles(binDirectory: binDirectory, module: $0).isEmpty
+        })
+    else { throw MetadataError.constValuesMissing(modules: modules) }
     let declaring = modules.filter {
       declaresAppIntents(
         constValueFiles: constValueFiles(binDirectory: binDirectory, module: $0))
@@ -139,7 +160,13 @@ enum AppIntentsMetadata {
     guard declaring.count == 1, let module = declaring.first else {
       throw MetadataError.multipleIntentModules(declaring)
     }
-    guard let toolchain,
+    guard let toolchain else {
+      try AppIntentsMetadataWriter(
+        constValueFiles: constValueFiles(binDirectory: binDirectory, module: module)
+      ).write(to: bundleDirectory)
+      return true
+    }
+    guard
       FileManager.default.isExecutableFile(atPath: toolchain.processorURL.path)
     else {
       throw MetadataError.processorUnavailable(module: module)

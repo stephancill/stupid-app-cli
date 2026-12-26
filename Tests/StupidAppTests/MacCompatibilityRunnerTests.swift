@@ -74,9 +74,9 @@ struct MacCompatibilityRunnerTests {
     let plist = dir.appendingPathComponent("Info.plist")
 
     #expect(MacCompatibilityRunner.wrapperName(for: dir) == "NoFeedSocial")
-    try (["CFBundleName": "stupid social"] as NSDictionary).write(to: plist)
+    try (["CFBundleName": "stupid social"] as NSDictionary).write(to: plist, atomically: true)
     #expect(MacCompatibilityRunner.wrapperName(for: dir) == "stupid social")
-    try (["CFBundleName": "x", "CFBundleDisplayName": "a/b: c"] as NSDictionary).write(to: plist)
+    try (["CFBundleName": "x", "CFBundleDisplayName": "a/b: c"] as NSDictionary).write(to: plist, atomically: true)
     #expect(MacCompatibilityRunner.wrapperName(for: dir) == "a-b- c")
   }
 }

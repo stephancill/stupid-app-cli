@@ -122,12 +122,18 @@ public struct Packer: Sendable {
     try assembleApp(into: appDir, fromBuildBin: appBuildDir)
 
     let intentsToolchain = try appIntentsToolchain()
-    try AppIntentsMetadata.generate(
-      binDirectory: appBuildDir,
-      modules: plan.moduleNames,
-      bundleDirectory: appDir,
-      toolchain: intentsToolchain
-    )
+    // A declared checked-in metadata directory is authoritative; metadata is generated only
+    // for a bundle that doesn't supply one.
+    if let checkedIn = plan.appIntentsMetadata {
+      try copyAppIntentsMetadata(checkedIn, into: appDir)
+    } else {
+      try AppIntentsMetadata.generate(
+        binDirectory: appBuildDir,
+        modules: plan.moduleNames,
+        bundleDirectory: appDir,
+        toolchain: intentsToolchain
+      )
+    }
 
     // Build and assemble each configured extension into PlugIns/<product>.appex.
     if !plan.extensions.isEmpty {
@@ -141,8 +147,6 @@ public struct Packer: Sendable {
         try FileManager.default.createDirectory(at: appexDir, withIntermediateDirectories: true)
         try assembleAppex(
           into: appexDir, fromBuildBin: extensionBuildDir, extensionPlan: extensionPlan)
-        // A declared checked-in metadata directory is authoritative; only generate
-        // metadata for extensions that do not already supply one.
         if extensionPlan.appIntentsMetadata == nil {
           try AppIntentsMetadata.generate(
             binDirectory: extensionBuildDir,
@@ -222,10 +226,9 @@ public struct Packer: Sendable {
   }
 
   /// Build features that change compiler invocations must invalidate a cached scratch so
-  /// the new invocation actually runs. `const-values-v2` enables App Intents const-value
-  /// emission with the required const-gather protocol list and App Intents metadata
-  /// generation.
-  static let buildFeaturesKey = "const-values-v2"
+  /// the new invocation actually runs. `const-values-v3` enables App Intents const-value
+  /// emission with the required const-gather protocol list, with or without Xcode.
+  static let buildFeaturesKey = "const-values-v3"
 
   static func scratchLayoutKey(_ packageLayoutHash: String) -> String {
     "\(packageLayoutHash):\(buildFeaturesKey)"
@@ -370,14 +373,6 @@ public struct Packer: Sendable {
       // bundle so no artifact SDK is registered or materialized.
       let sdkURL = try installation.sdk(for: plan.platform).url
       swift = installation.toolchainSwiftURL.path
-      // Emit the const-values App Intents metadata generation consumes. Xcode enables
-      // const-value emission and supplies the protocol list by default; SwiftPM does
-      // neither, and without both the metadata processor finds no App Intent symbols.
-      let constGatherProtocols = buildCacheRoot.appendingPathComponent(
-        "appintents-const-gather-protocols.json")
-      try FileManager.default.createDirectory(
-        at: buildCacheRoot, withIntermediateDirectories: true)
-      try AppIntentsMetadata.writeConstGatherProtocolsFile(to: constGatherProtocols)
       arguments = [
         "build",
         "--package-path", builderDir.path,
@@ -387,11 +382,6 @@ public struct Packer: Sendable {
         "--triple", targetTriple,
         "--build-system", "native",
         "--disable-automatic-resolution",
-        "-Xswiftc", "-emit-const-values",
-        "-Xswiftc", "-Xfrontend",
-        "-Xswiftc", "-const-gather-protocols-file",
-        "-Xswiftc", "-Xfrontend",
-        "-Xswiftc", constGatherProtocols.path,
       ]
     case .importedBundle(let sdkID):
       swift = HostInfo.resolveExecutable(swiftPath)
@@ -409,6 +399,22 @@ public struct Packer: Sendable {
         "-Xswiftc", "\(try Self.macroPlugin().path)#\(Self.macroPluginModules)",
       ]
     }
+
+    // Emit the const-values App Intents metadata generation consumes. Xcode enables
+    // const-value emission and supplies the protocol list by default; SwiftPM does
+    // neither, and without both no App Intents declarations are found.
+    let constGatherProtocols = buildCacheRoot.appendingPathComponent(
+      "appintents-const-gather-protocols.json")
+    try FileManager.default.createDirectory(
+      at: buildCacheRoot, withIntermediateDirectories: true)
+    try AppIntentsMetadata.writeConstGatherProtocolsFile(to: constGatherProtocols)
+    arguments += [
+      "-Xswiftc", "-emit-const-values",
+      "-Xswiftc", "-Xfrontend",
+      "-Xswiftc", "-const-gather-protocols-file",
+      "-Xswiftc", "-Xfrontend",
+      "-Xswiftc", constGatherProtocols.path,
+    ]
 
     var environment = ProcessInfo.processInfo.environment
     environment["SDKROOT"] = nil
@@ -607,12 +613,7 @@ public struct Packer: Sendable {
     // Pack a declared App Intents metadata directory at the appex root
     // (e.g. WidgetMetadata/Metadata.appintents), preserving the leaf name.
     if let appIntentsMetadata = extensionPlan.appIntentsMetadata {
-      let sourceURL = projectRoot.appendingPathComponent(appIntentsMetadata)
-      guard FileManager.default.fileExists(atPath: sourceURL.path) else {
-        throw BuildError.unsupportedResource(appIntentsMetadata)
-      }
-      try Self.copyTree(
-        from: sourceURL, to: appexDir.appendingPathComponent(sourceURL.lastPathComponent))
+      try copyAppIntentsMetadata(appIntentsMetadata, into: appexDir)
     }
 
     // Merged Info.plist.
@@ -638,9 +639,18 @@ public struct Packer: Sendable {
     info["CFBundleIcons~ipad"] = ["CFBundlePrimaryIcon": padPrimaryIcon]
   }
 
-  /// The App Intents metadata toolchain for this build, or `nil` when the host cannot
-  /// generate metadata. Imported-SDK builds have no Xcode tools, so they cannot process
-  /// App Intents; a module that declares them then fails loudly in the generator.
+  /// Copies a project's checked-in `Metadata.appintents` to a bundle's root.
+  private func copyAppIntentsMetadata(_ path: String, into bundleDir: URL) throws {
+    let sourceURL = projectRoot.appendingPathComponent(path)
+    guard FileManager.default.fileExists(atPath: sourceURL.path) else {
+      throw BuildError.unsupportedResource(path)
+    }
+    try Self.copyTree(
+      from: sourceURL, to: bundleDir.appendingPathComponent(sourceURL.lastPathComponent))
+  }
+
+  /// The Xcode tools that generate App Intents metadata, or `nil` for imported-SDK builds,
+  /// which write it without them.
   private func appIntentsToolchain() throws -> AppIntentsMetadata.Toolchain? {
     guard case .xcodeInPlace(let installation) = sdkInput else { return nil }
     let sdkRoot = try installation.sdk(for: plan.platform).url

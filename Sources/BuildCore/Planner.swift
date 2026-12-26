@@ -107,7 +107,8 @@ public struct Planner: Sendable {
             iconPath: config.iconPath,
             entitlementsPath: config.entitlementsPath,
             platform: platform,
-            extensions: extensionPlans
+            extensions: extensionPlans,
+            appIntentsMetadata: config.appIntentsMetadata
         )
     }
 
@@ -343,6 +344,7 @@ public struct BuildPlan: Sendable {
     public var entitlementsPath: String?
     public var platform: TargetPlatform
     public var extensions: [ExtensionPlan]
+    public var appIntentsMetadata: String?
 
     public enum Resource: Sendable, Equatable, Hashable {
         /// SwiftPM's `<package>_<target>.bundle`; `package` is the declaring manifest's name.

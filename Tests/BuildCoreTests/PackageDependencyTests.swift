@@ -90,7 +90,7 @@ struct PackageDependencyTests {
 
   @Test("changing the pinned versions changes the layout hash")
   func pinsInvalidateScratch() throws {
-    let swift = XcodeLocator.detect()?.toolchainSwiftURL.path ?? "swift"
+    let swift = XcodeLocator.detect()?.toolchainSwiftURL.path ?? HostInfo.resolveExecutable("swift")
     let container = FileManager.default.temporaryDirectory
       .appendingPathComponent(UUID().uuidString, isDirectory: true)
     defer { try? FileManager.default.removeItem(at: container) }
@@ -188,7 +188,10 @@ struct PackageDependencyTests {
   private func commit(tag: String, in repository: URL) throws {
     try git(["add", "-A"], in: repository)
     try git(
-      ["-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-q", "-m", tag],
+      [
+        "-c", "user.name=Test", "-c", "user.email=test@example.com", "-c", "commit.gpgsign=false",
+        "commit", "-q", "-m", tag,
+      ],
       in: repository)
     try git(["tag", tag], in: repository)
   }

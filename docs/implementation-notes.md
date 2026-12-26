@@ -16,6 +16,53 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-26 - App Intents Metadata Without Xcode
+
+### Summary
+
+- Imported-SDK builds now emit the App Intents const-values and write
+  `Metadata.appintents` themselves (`AppIntentsMetadataWriter`). Until now only the
+  Xcode-present branch passed `-emit-const-values`, so on Linux no module looked like it
+  declared App Intents, and the intended loud failure never happened. TestFlight builds of
+  an app with a configurable widget shipped without metadata: the widget stayed on its
+  placeholder and had no Edit Widget.
+- `appIntentsMetadata` is accepted at the top level of `stupid-app.yml` for the app, as it
+  was for extensions.
+- A build whose modules have no const-values at all fails instead of passing as "no App
+  Intents". The scratch key is `const-values-v3`, so cached Linux scratches rebuild once.
+- `InfoPlistDeviceFamilyTests` deleted the parent of its fixture directory, which is the
+  whole temporary directory. It now deletes only the fixture.
+- `MacCompatibilityRunnerTests` didn't compile on Linux (`NSDictionary.write(to:)` needs
+  `atomically:` there), which blocked `swift test`.
+
+### Decisions
+
+- The writer covers only declarations whose encoding was checked against metadata Apple's
+  processor made (a WidgetKit extension's, and the iOS 27.2 simulator runtime's own apps).
+  Everything else fails and names the declaration, since the system ignores wrong or
+  missing metadata without an error. The supported set is in the handover.
+- It writes the format of processor `17B100`, whose complete output was at hand to compare.
+- On Xcode-present hosts Apple's processor still runs.
+
+### Verification
+
+- For a widget configuration intent, its entity and its query, the writer's output equals
+  the file Apple's processor made from the same declarations (`AppIntentsMetadataTests`,
+  with const-values Swift 6.4.2 emitted on Linux). Tests also cover App Shortcuts, system
+  protocols, flags and the named failures.
+- On Ubuntu, `run --simulator` of a real app with a configurable widget, a Control Center
+  control and an App Shortcut: both bundles got metadata, and the iOS 27.2 simulator's App
+  Intents index lists the intents, entity, query and App Shortcut with no audit errors.
+  `build --configuration release` for the device wrote the same metadata.
+- `swift test` on Ubuntu: every suite passes. `PackageDependencyTests` also needed `swift`
+  resolved from `PATH` and commit signing off in its fixture repositories.
+
+### Follow-Up
+
+- Check on an iPhone that a widget from a Linux-built TestFlight release can be configured.
+- App enums and parameters of basic types (text, numbers, Booleans, dates) are the next
+  declarations worth supporting.
+
 ## 2026-12-01 - Releasing From A Workflow Run
 
 ### Summary

@@ -33,6 +33,9 @@ public struct AppConfig: Codable, Equatable, Sendable {
     /// builds against the AppleTVOS SDKs, declares the Apple TV device family, and is
     /// provisioned with tvOS profiles; it cannot also set `deviceFamily`.
     public var platform: String?
+    /// Optional path to a checked-in App Intents metadata directory
+    /// (`AppMetadata/Metadata.appintents`), copied to the app's root instead of generating it.
+    public var appIntentsMetadata: String?
 
     public init(
         version: Int,
@@ -46,7 +49,8 @@ public struct AppConfig: Codable, Equatable, Sendable {
         extensions: [ExtensionConfig]? = nil,
         capabilities: [CapabilityConfig]? = nil,
         deviceFamily: String? = nil,
-        platform: String? = nil
+        platform: String? = nil,
+        appIntentsMetadata: String? = nil
     ) {
         self.version = version
         self.product = product
@@ -60,6 +64,7 @@ public struct AppConfig: Codable, Equatable, Sendable {
         self.capabilities = capabilities
         self.deviceFamily = deviceFamily
         self.platform = platform
+        self.appIntentsMetadata = appIntentsMetadata
     }
 
     /// The validated operating system, defaulting to `.ios` when omitted.
@@ -134,6 +139,10 @@ public struct AppConfig: Codable, Equatable, Sendable {
             for (index, resource) in resources.enumerated() {
                 try Self.validateRelativePath(resource, field: "resources[\(index)]", projectRoot: projectRoot)
             }
+        }
+        if let appIntentsMetadata {
+            try Self.validateRelativePath(
+                appIntentsMetadata, field: "appIntentsMetadata", projectRoot: projectRoot)
         }
         try Self.validateCapabilities(capabilities, prefix: "")
         if let extensions {

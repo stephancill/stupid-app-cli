@@ -36,7 +36,7 @@ struct InfoPlistDeviceFamilyTests {
   private func synthesize(deviceFamily: DeviceFamily, isExtension: Bool) throws -> [String: Sendable]
   {
     let (planner, root) = try makePlanner()
-    defer { try? FileManager.default.removeItem(at: root.deletingLastPathComponent()) }
+    defer { try? FileManager.default.removeItem(at: root) }
     return try planner.synthesizeInfoPlist(
       product: "Fixture",
       bundleID: isExtension ? "net.example.fixture.widget" : "net.example.fixture",
