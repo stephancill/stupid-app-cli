@@ -16,6 +16,15 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-26 - Release 0.0.38: App Intents Metadata Without Xcode
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.37` to `0.0.38`. The release ships App Intents
+  metadata for builds without Xcode and the app's `appIntentsMetadata` setting (next entry).
+- An imported-SDK build that declares App Intents the writer doesn't cover now fails; it
+  used to ship without metadata.
+
 ## 2026-12-26 - App Intents Metadata Without Xcode
 
 ### Summary
