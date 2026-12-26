@@ -150,20 +150,22 @@ Publishing a new `stupid-app` version:
      naming, or install/README guidance whenever the release changes them. Do not
      tag a release whose own process documentation is stale.
 4. Commit the release (version bump plus all documentation updates) and get it onto `main`.
-   Then publish it one of two ways:
-   - Run the Release workflow on `main` with `publish`: Actions → Release → Run workflow, or
-     `gh workflow run release.yml --ref main -f publish=true`. It checks that
-     `v<productVersion>` isn't tagged yet, builds, then tags the commit it built
-     (`v<productVersion>`, pushed with the workflow's token) and publishes. Use this where only
-     a branch can be pushed, such as a cloud agent session.
-   - Or tag and push by hand: `git tag -a v<version> -m "stupid-app <version>" && git push origin v<version>`.
-5. Either way `.github/workflows/release.yml` builds and publishes every
-   platform. Watch it (`gh run watch`) and fix any failure before announcing the release:
-   - `version` fails unless the tag is `v<StupidApp.productVersion>`.
-   - `macos` builds `stupid-app` and `stupid-app-gui` with `swift build -c release` on the
+   macOS and Linux are released apart, so neither waits for the other: `release.yml` on
+   `v<version>` and `release-linux.yml` on `linux-v<version>`. Publish each one of two ways:
+   - Run its workflow on `main` with `publish`: Actions → Release or Release Linux → Run
+     workflow, or `gh workflow run release.yml --ref main -f publish=true` and
+     `gh workflow run release-linux.yml --ref main -f publish=true`. It checks that its tag
+     doesn't exist yet, builds, then tags the commit it built (pushed with the workflow's
+     token) and publishes. Use this where only a branch can be pushed, such as a cloud agent
+     session.
+   - Or tag and push by hand: `git tag -a v<version> -m "stupid-app <version>" && git push origin v<version>`,
+     and the same with `linux-v<version>`.
+5. Watch both (`gh run watch`) and fix any failure before announcing the release:
+   - `version` fails unless the tag carries `StupidApp.productVersion`.
+   - `macos` (Release) builds `stupid-app` and `stupid-app-gui` with `swift build -c release` on the
      `xcode-27` runner (Xcode 27.0, `/Applications/Xcode_27.app`) and checks the reported
      version.
-   - `linux` builds in the `swift:6.4.2-noble` container (x86-64 Ubuntu 24.04, Swift 6.4.2):
+   - `linux` (Release Linux) builds in the `swift:6.4.2-noble` container (x86-64 Ubuntu 24.04, Swift 6.4.2):
      `swift build -c release --static-swift-stdlib --product stupid-app` and, in
      `Tools/StupidAppMacros`, `swift build -c release --static-swift-stdlib`. The tarball holds
      `stupid-app`, `stupid-app-macros`, `THIRD_PARTY_NOTICES.md` and the vendored
@@ -171,23 +173,25 @@ Publishing a new `stupid-app` version:
      (`Tools/StupidAppMacros/Sources/VendoredFoundationMacros/LICENSE.md`, as
      `swift-foundation-LICENSE.md`).
    - `publish` creates the GitHub release with **versionless asset names** and their SHA-256
-     in the notes (`stupid-app-macos-arm64`, `stupid-app-gui-macos-arm64`,
-     `stupid-app-linux-x86_64.tar.gz`, `THIRD_PARTY_NOTICES.md`), uploads the Linux package to
-     stupid simulator's store as `packages/stupid-app-linux-x86_64.tar.gz` (which
+     in the notes: `stupid-app-macos-arm64`, `stupid-app-gui-macos-arm64` and
+     `THIRD_PARTY_NOTICES.md` for macOS, `stupid-app-linux-x86_64.tar.gz` and
+     `THIRD_PARTY_NOTICES.md` for Linux. It fails if the release already exists. Only the macOS
+     release is GitHub's latest, since the macOS downloads come from `releases/latest`.
+   - Release Linux's `publish` then uploads the package to stupid simulator's store as `packages/stupid-app-linux-x86_64.tar.gz` (which
      `scripts/cloud-setup.sh` installs), purges that URL from Cloudflare's cache and checks the
-     public URL's SHA-256 matches the asset. It fails if the release already exists.
-   - `publish` needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
+     public URL's SHA-256 matches the asset. It needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
      `STUPIDSIM_STORE_SECRET` (the store writer key) and `CLOUDFLARE_CACHE_PURGE_TOKEN` (Zone
      Read and Cache Purge on `stupidtech.net`), and fails loudly when one is missing.
    - A manual run without `publish` only builds, on any branch. With `publish` it runs on
-     `main` only, fails before building if `v<productVersion>` is already tagged, and creates
-     the tag only after both builds pass, just before the release.
+     `main` only, fails before building if its tag already exists, and creates the tag only
+     after the build passes, just before the release.
 
    The README install commands use
    `releases/latest/download/stupid-app-macos-arm64` and
    `releases/latest/download/stupid-app-gui-macos-arm64`; because the asset names carry
    no version, the `latest` download keeps working across releases without editing the
-   README. Keep the asset names stable on every release.
+   README. The Linux install command uses the store's public URL, which always holds the last
+   published package. Keep the asset names stable on every release.
 6. Update the local installation from the published release assets using an atomic
    replacement, then verify both the reported version and checksum. Download each asset
    to a sibling `.new` path, set it executable, verify it before replacement, and only

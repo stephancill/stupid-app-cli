@@ -38,7 +38,7 @@ Download the prebuilt package (x86_64 Ubuntu 24.04 LTS; Swift's standard library
 and `stupid-app-macros` must stay beside `stupid-app`):
 
 ```bash
-curl -fL https://github.com/stephancill/stupid-app-cli/releases/latest/download/stupid-app-linux-x86_64.tar.gz \
+curl -fL https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-x86_64.tar.gz \
   | tar -xz -C ~/.local/bin stupid-app stupid-app-macros
 stupid-app --version
 ```

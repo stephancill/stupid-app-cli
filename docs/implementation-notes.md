@@ -16,6 +16,20 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-26 - Linux Released Apart From macOS
+
+### Summary
+
+- `release-linux.yml` builds, tags (`linux-v<version>`) and publishes the Linux package, and
+  uploads it to the store; `release.yml` now does macOS only, on `v<version>`. This follows
+  stupid simulator's workflows. The combined workflow held 0.0.38 back for both platforms
+  when GitHub had no `xcode-27` runner to give: the macOS job was dropped after 15 minutes
+  without starting, and `publish` needed it.
+- Linux releases are created with `--latest=false`, since the README's macOS commands
+  download from `releases/latest`. macOS releases no longer carry the Linux package, so the
+  README's Linux command downloads it from the store's public URL.
+- Both workflows read the same `productVersion`.
+
 ## 2026-12-26 - Release 0.0.38: App Intents Metadata Without Xcode
 
 ### Summary
