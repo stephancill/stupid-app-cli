@@ -16,6 +16,39 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - Swift On Alpine Linux
+
+### Summary
+
+- `scripts/alpine-setup.sh` installs Swift 6.4.2 on aarch64 Alpine. It is swift.org's Ubuntu 24.04
+  toolchain, with Ubuntu's glibc and libraries in the multiarch directories Alpine leaves free. This
+  replaces the previous entry's limitation that compiling needs an Ubuntu chroot or container.
+- The idea is from XForge (<https://github.com/R0GUEEE/XForge>), whose earlier embedded Alpine ran
+  Swift this way. The script here was written separately and copies none of its code.
+
+### Decisions
+
+- No native toolchain was available: Alpine's draft package (aports !99812) fails to build, and
+  mtsz/swift-alpine publishes source only.
+- Downloads are checked against Ubuntu's archive key and Swift's release key, pinned by fingerprint.
+- glibc's and musl's headers can't share `/usr/include`, so the script stops when musl's are there.
+
+### Verification
+
+In a new Alpine 3.24.4 root, as a chroot on aarch64 Ubuntu (so with Ubuntu's kernel):
+
+- The script installs everything from an empty system, and compiles, links and runs a Foundation
+  program. A second run skips what is there. Swift takes 3.4 GB.
+- `stupid-app doctor` passes its toolchain check, `swift run` builds a new package, and `swiftc`
+  expands `@Entry` through the static `stupid-app-macros`.
+- Its signature check accepts Ubuntu's `InRelease`, and rejects it when altered or checked against
+  another key. The script stops on a system with C headers already in `/usr/include`.
+
+### Follow-Up
+
+- Import an SDK exported for `aarch64-unknown-linux-gnu` on Alpine, build an iOS app, and repeat it
+  in an Alpine VM instead of a chroot.
+
 ## 2026-12-27 - Static musl Build For Alpine Linux On aarch64 (Experimental)
 
 ### Summary

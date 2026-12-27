@@ -69,12 +69,18 @@ export PATH="$HOME/.local/bin:$PATH"
 stupid-app --version
 ```
 
-swift.org has no Swift toolchain for Alpine, so on Alpine alone `doctor` reports the toolchain and
-SDK as failures, and the commands that compile an app (`build`, `run`, `release archive`) and
-`sdk import` don't work. They need Swift's aarch64 Ubuntu 24.04 toolchain in an Ubuntu 24.04
-chroot or container, where this same package also runs, and an SDK exported with
-`--host aarch64-unknown-linux-gnu`. Give a VM at least two CPUs: some device transport tests stall
-with one.
+Building apps also needs Swift, which nobody publishes for musl. This script, run as root, installs
+swift.org's Ubuntu 24.04 toolchain in `/opt` and Ubuntu's glibc and libraries beside Alpine's own
+(about 4 GB, and 5 GB free while it installs). It doesn't work beside `musl-dev` or `build-base`:
+
+```sh
+curl -fsSL -o alpine-setup.sh https://raw.githubusercontent.com/stephancill/stupid-app-cli/main/scripts/alpine-setup.sh
+sh alpine-setup.sh
+```
+
+Then import an SDK exported with `--host aarch64-unknown-linux-gnu`. Compiling and running Swift
+programs is verified this way in an Alpine 3.24 chroot; building an iOS app isn't yet. Give a VM at
+least two CPUs: some device transport tests stall with one.
 
 To build the package yourself, on aarch64 Ubuntu 24.04 with Swift 6.4.2 on `PATH` (it installs
 Swift's Static Linux SDK, and builds a static OpenSSL):
@@ -104,8 +110,8 @@ Without this step the CLI works identically; the skill only adds agent guidance.
   signing, and releasing iOS apps, and, with [x86Sim](https://github.com/x86sim/x86sim)
   through [stupid simulator](https://github.com/stephancill/stupid-simulator), for running
   them in an iOS simulator.
-- **Alpine Linux (experimental):** aarch64, from a static package; compiling apps needs an Ubuntu
-  chroot or container for the Swift toolchain. See [Alpine Linux](#alpine-linux-aarch64-experimental).
+- **Alpine Linux (experimental):** aarch64, from a static package, with Swift's Ubuntu
+  toolchain installed by `scripts/alpine-setup.sh`. See [Alpine Linux](#alpine-linux-aarch64-experimental).
 - **macOS:** Apple Silicon macOS 14+ — build against Xcode's SDK in place, or from an
   imported SDK bundle (Xcode-absent mode), including a simulator run loop.
 
