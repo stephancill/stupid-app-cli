@@ -6,6 +6,8 @@ import Testing
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 /// Hermetic tests for the TUN relay framing contract. The relay helpers must
@@ -70,7 +72,7 @@ struct TUNRelayFramingTests {
 
   private func socketPair() throws -> (Int32, Int32) {
     var descriptors: [Int32] = [0, 0]
-    #if os(Linux)
+    #if canImport(Glibc)
       let result = socketpair(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0, &descriptors)
     #else
       let result = socketpair(AF_UNIX, SOCK_STREAM, 0, &descriptors)

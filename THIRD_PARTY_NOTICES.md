@@ -50,7 +50,24 @@ Source: <https://github.com/doronz88/pymobiledevice3>
 client-certificate session/service TLS. OpenSSL source is not vendored. OpenSSL is
 distributed under the Apache License 2.0.
 
+The musl package (`stupid-app-linux-aarch64-musl.tar.gz`) instead contains OpenSSL 3.5.10, linked
+statically by `scripts/build-linux-musl.sh` with its symbols renamed to start with `stupid_` and
+otherwise unmodified.
+
 Source: <https://github.com/openssl/openssl>
+
+## Swift Static Linux SDK
+
+The musl package is linked with Swift's Static Linux SDK 0.1.0 for Swift 6.4.2, which puts code
+from these projects into the executables. Versions and licences are the ones in the SDK's
+`sbom.spdx.json`:
+
+- Swift 6.4.2, including Foundation and libdispatch (Apache-2.0 with Runtime Library Exception),
+  and LLVM's libc++ and libunwind (Apache-2.0 with LLVM Exceptions)
+- musl 1.2.5 (MIT), musl-fts 1.2.7 (BSD-3-Clause), mimalloc 2.2.4 (MIT)
+- curl 8.15.0 (MIT-style), BoringSSL (OpenSSL, ISC and MIT), libxml2 2.14.5 (MIT), zlib 1.3.1 (Zlib)
+
+Source: <https://www.swift.org/documentation/articles/static-linux-getting-started.html>
 
 ## libimobiledevice
 

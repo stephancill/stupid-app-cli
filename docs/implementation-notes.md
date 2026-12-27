@@ -16,6 +16,60 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - Static musl Build For Alpine Linux On aarch64 (Experimental)
+
+### Summary
+
+- `scripts/build-linux-musl.sh` builds `stupid-app` and `stupid-app-macros` with Swift's Static
+  Linux SDK and packages `stupid-app-linux-aarch64-musl.tar.gz`. `scripts/check-linux-musl.sh`
+  checks a package on Alpine. `release-linux.yml` has a `linux-musl` job that runs both, and
+  publishes the package beside the x86-64 one, on GitHub and in the store.
+- Sources import `Musl` where they imported `Glibc`. `SOCK_*` are plain integers in musl, so those
+  conditions are now `canImport(Glibc)`, not `os(Linux)`. lwIP's random source is `getentropy` on
+  musl, which has no `arc4random`.
+
+### Decisions
+
+- The SDK's `libssl` and `libcrypto` are BoringSSL, which has no `PSK-AES128-GCM-SHA256`, and its
+  libcurl needs them. So the script builds OpenSSL 3.5.10 with every symbol prefixed `stupid_`, and
+  both libraries go into one executable. The glibc and macOS builds link OpenSSL as before.
+- The SDK leaves out most kernel headers. `linux/if_tun.h` and the netlink ones come from the build
+  host's `linux-libc-dev`, after the SDK's own headers in search order.
+- Yams 5 doesn't compile with the musl SDK (`DBL_DECIMAL_DIG` is ambiguous). The script applies
+  Yams 6's fix to SwiftPM's checkout instead of moving every platform to a new major version.
+- A failed musl job doesn't block the x86-64 release: `publish` warns and leaves the package out.
+
+### Verification
+
+On aarch64 Ubuntu 24.04 with Swift 6.4.2, and an Alpine 3.24.4 chroot on the same host (so the
+kernel was Ubuntu's):
+
+- `scripts/build-linux-musl.sh` passes, OpenSSL built from scratch included. Both executables are
+  static, and `scripts/check-linux-musl.sh` passes on Alpine: `--version`, `doctor`'s signing-trust
+  and CoreDevice TLS checks, and the plugin's handshake. `doctor` fails only on the missing Swift
+  toolchain and SDK.
+- On Alpine, `new` makes a project `doctor` accepts, and `devices` with a throwaway key gets App
+  Store Connect's 401, so DNS, TLS, the CA bundle and ES256 signing work.
+- On Alpine, a C program around the test TLS peer completes the PSK handshake through
+  `CCoreDeviceTLS` and relays a packet both ways.
+- On Ubuntu, `swiftc` loads the static `stupid-app-macros` and expands `@Entry`; the result runs.
+- `swift test` with glibc: five tests fail on this one-core host (three suites in `DeviceKitTests`
+  and `ProcessRunnerTests`), alone and in parallel. All five pass when a preloaded library reports
+  four CPUs. They block Swift concurrency's only worker thread on a one-core host. The changes here
+  compile to the same code on glibc.
+- The Swift tests can't be built for musl: the Static Linux SDK has no `Testing` module.
+
+### Limitations And Follow-Up
+
+- There is no published Swift toolchain that runs on Alpine, so `sdk import`, `build`, `run` and
+  `release archive` need an Ubuntu 24.04 chroot or container there. That setup was not tested in an
+  Alpine VM, and no iOS app has been built with this package.
+- Pairing and installing on a physical device were not tested from the musl build.
+- Whether device commands themselves stall on a host with one CPU, as those tests do, is unknown. Give
+  a VM two or more until it is.
+- The `linux-musl` job and the changed `publish` steps have not run on GitHub yet.
+- OpenSSL is static here, so its security fixes need a version bump in the script and a release.
+
 ## 2026-12-26 - Linux Released Apart From macOS
 
 ### Summary

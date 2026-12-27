@@ -2025,7 +2025,10 @@ Required recurring integration coverage:
 
 ## Open Decisions
 
-- First officially supported Linux architecture and distribution (x86_64 Ubuntu 24.04 is the validated proof pair). **Resolved (2026-08-19):** x86_64 Ubuntu 24.04 LTS is the official production Linux host; the isolated `iosdev-ubuntu` WSL 2 environment is a proof/reference environment, not a supported production target.
+- First officially supported Linux architecture and distribution (x86_64 Ubuntu 24.04 is the validated proof pair). **Resolved (2026-08-19):** x86_64 Ubuntu 24.04 LTS is the official production Linux host; the isolated `iosdev-ubuntu` WSL 2 environment is a proof/reference environment, not a supported production target. aarch64 Alpine Linux
+  (musl) has an experimental static package (2026-12-27, `scripts/build-linux-musl.sh`): the CLI
+  runs there, but Swift has no Alpine toolchain, so compiling an app does not. It carries its own
+  static OpenSSL 3.5.10, so OpenSSL security fixes need a version bump in that script and a release.
 - How signing-trust updates are distributed and requalified before WWDR G3 expires or
   Apple moves supported identities to another intermediate.
 - Whether owner-only plaintext credential storage remains acceptable beyond technical

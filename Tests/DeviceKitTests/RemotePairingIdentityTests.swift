@@ -6,15 +6,17 @@ import Testing
 
 #if canImport(Darwin)
   import Darwin
-#else
+#elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 struct RemotePairingIdentityTests {
   @Test("Pair-Verify signs the original identity when a pairing is used on another host")
   func copiedPairingIdentity() async throws {
     var descriptors = [Int32](repeating: -1, count: 2)
-    #if os(Linux)
+    #if canImport(Glibc)
       let type = Int32(SOCK_STREAM.rawValue)
     #else
       let type = SOCK_STREAM

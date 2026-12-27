@@ -4,8 +4,10 @@ import Foundation
 
 #if canImport(Darwin)
   import Darwin
-#else
+#elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 /// Process-local IPv6/TCP stack with no kernel interfaces or routes.
@@ -86,7 +88,7 @@ final class UserspaceCoreDeviceTunnel: @unchecked Sendable {
     }
     response.removeSubrange(length..<response.count)
     let decoded = try CoreDeviceTLSConnection.decode(response)
-    #if os(Linux)
+    #if canImport(Glibc)
       let type = Int32(SOCK_DGRAM.rawValue)
     #else
       let type = SOCK_DGRAM

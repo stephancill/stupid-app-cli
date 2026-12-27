@@ -6,8 +6,10 @@ import Testing
 
 #if canImport(Darwin)
   import Darwin
-#else
+#elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 @Suite(.serialized)
@@ -131,7 +133,7 @@ private final class UserspaceTCPPeer: @unchecked Sendable {
     self.answer = answer
     self.dropFirstPayload = dropFirstPayload
     var pair = [Int32](repeating: -1, count: 2)
-    #if os(Linux)
+    #if canImport(Glibc)
       let type = Int32(SOCK_DGRAM.rawValue)
     #else
       let type = SOCK_DGRAM

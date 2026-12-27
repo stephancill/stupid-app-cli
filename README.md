@@ -56,6 +56,34 @@ export PATH="$HOME/.local/bin:$PATH"
 stupid-app --version
 ```
 
+#### Alpine Linux (aarch64, experimental)
+
+Alpine uses musl, so the Ubuntu package doesn't run there. A fully static package does:
+
+```sh
+apk add curl tar zstd zip unzip   # zstd and GNU tar unpack SDK bundles; zip and unzip package IPAs
+mkdir -p ~/.local/bin
+curl -fL https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-aarch64-musl.tar.gz \
+  | tar -xz -C ~/.local/bin stupid-app stupid-app-macros
+export PATH="$HOME/.local/bin:$PATH"
+stupid-app --version
+```
+
+swift.org has no Swift toolchain for Alpine, so on Alpine alone `doctor` reports the toolchain and
+SDK as failures, and the commands that compile an app (`build`, `run`, `release archive`) and
+`sdk import` don't work. They need Swift's aarch64 Ubuntu 24.04 toolchain in an Ubuntu 24.04
+chroot or container, where this same package also runs, and an SDK exported with
+`--host aarch64-unknown-linux-gnu`. Give a VM at least two CPUs: some device transport tests stall
+with one.
+
+To build the package yourself, on aarch64 Ubuntu 24.04 with Swift 6.4.2 on `PATH` (it installs
+Swift's Static Linux SDK, and builds a static OpenSSL):
+
+```bash
+sudo apt-get install -y binutils curl git linux-libc-dev make perl pkg-config
+bash scripts/build-linux-musl.sh   # dist/stupid-app-linux-aarch64-musl.tar.gz
+```
+
 Verify the installation with `stupid-app doctor` once you have imported an iOS SDK
 bundle or Xcode installed.
 
@@ -76,6 +104,8 @@ Without this step the CLI works identically; the skill only adds agent guidance.
   signing, and releasing iOS apps, and, with [x86Sim](https://github.com/x86sim/x86sim)
   through [stupid simulator](https://github.com/stephancill/stupid-simulator), for running
   them in an iOS simulator.
+- **Alpine Linux (experimental):** aarch64, from a static package; compiling apps needs an Ubuntu
+  chroot or container for the Swift toolchain. See [Alpine Linux](#alpine-linux-aarch64-experimental).
 - **macOS:** Apple Silicon macOS 14+ — build against Xcode's SDK in place, or from an
   imported SDK bundle (Xcode-absent mode), including a simulator run loop.
 

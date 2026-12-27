@@ -55,6 +55,9 @@ from a source checkout.
   simulators),
   OpenSSL 3.x (`libssl-dev`), `zstd`, and `zip`/`unzip`. USB installs under
   WSL USBIP need the qualified MTU-patched `usbmuxd`.
+- **Alpine Linux (experimental):** aarch64, with the static `stupid-app-linux-aarch64-musl.tar.gz`
+  package. There is no Swift toolchain for Alpine, so `sdk import`, `build`, `run` and `release
+  archive` need an Ubuntu 24.04 chroot or container with the aarch64 toolchain.
 - **macOS:** Apple Silicon macOS 14+. Either Xcode-present (builds in place) or
   Xcode-absent (uses an imported bundle). `run --simulator` uses Xcode's simulators
   there, and x86Sim's on Linux.

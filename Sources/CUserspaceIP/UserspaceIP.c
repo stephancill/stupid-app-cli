@@ -10,6 +10,7 @@
 #include <pthread.h>
 #include <stdatomic.h>
 #include <stdbool.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/socket.h>
 #include <time.h>
@@ -73,7 +74,16 @@ static uint64_t milliseconds(void) {
   return (uint64_t)now.tv_sec * 1000 + (uint64_t)now.tv_nsec / 1000000;
 }
 u32_t sys_now(void) { return (u32_t)milliseconds(); }
-uint32_t stupid_app_lwip_random(void) { return arc4random(); }
+uint32_t stupid_app_lwip_random(void) {
+#if defined(__linux__) && !defined(__GLIBC__)
+  // musl has no arc4random.
+  uint32_t value;
+  if (getentropy(&value, sizeof(value)) != 0) abort();
+  return value;
+#else
+  return arc4random();
+#endif
+}
 
 static void complete_dial(struct bridge *bridge, int result) {
   if (!bridge->connecting)
