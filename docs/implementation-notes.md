@@ -38,6 +38,12 @@ The current project plan and architecture live in `docs/engineering-handover.md`
 
 - The `publish` steps for checksums, release, upload and purge ran locally with `curl` and `gh`
   stubbed: both packages are published, and a wrong aarch64 checksum fails the job.
+- The `linux` job's own steps ran in the arm64 `swift:6.4.2-noble` image's root filesystem on an
+  arm64 Ubuntu 24.04 host: both release builds and the packaging step passed. Outside that image,
+  on the host, the packaged aarch64 `stupid-app` starts and reports `stupid-app 0.0.38`, and both
+  binaries' shared libraries resolve.
+- Not covered: `swift test` on arm64, and importing an SDK or building, signing or deploying an
+  iOS app with the aarch64 package.
 - The workflow itself has not run on GitHub yet. Run it without `publish` first.
 
 ## 2026-12-26 - Linux Released Apart From macOS
