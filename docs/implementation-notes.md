@@ -16,6 +16,22 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - Release 0.0.40: Alpine Linux Package
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.39` to `0.0.40`. The Linux release adds the experimental
+  `stupid-app-linux-aarch64-musl.tar.gz`, and `sdk import` no longer hangs on hosts with one CPU (next
+  entries).
+- Only Linux needs this release; the latest macOS release can stay at 0.0.38.
+
+### Verification
+
+- A Release Linux run on the branch without `publish` passed on GitHub: the x86_64, aarch64 and musl
+  jobs, the last one's check in an `alpine:3.24` container included.
+- On a new Alpine 3.24.4 root, one script installed the package, Swift and the SDK, then built an iOS
+  app, in about 8 minutes. It was a chroot on an aarch64 server, not a VM.
+
 ## 2026-12-27 - iOS Builds On Alpine, And SDK Import On One CPU
 
 ### Summary
@@ -138,7 +154,7 @@ kernel was Ubuntu's):
 - Pairing and installing on a physical device were not tested from the musl build.
 - Whether device commands themselves stall on a host with one CPU, as those tests do, is unknown. Give
   a VM two or more until it is.
-- The `linux-musl` job and the changed `publish` steps have not run on GitHub yet.
+- The changed `publish` steps first run on GitHub with the 0.0.40 release.
 - OpenSSL is static here, so its security fixes need a version bump in the script and a release.
 
 ## 2026-12-27 - Release 0.0.39: Linux arm64 Package
