@@ -16,6 +16,30 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - Linux arm64 Package
+
+### Summary
+
+- `release-linux.yml`'s `linux` job is now a matrix: x86_64 on `ubuntu-24.04` and aarch64 on
+  `ubuntu-24.04-arm`, both in `swift:6.4.2-noble` (a multi-arch image). It fails if the runner's
+  architecture isn't the package's.
+- `publish` puts `stupid-app-linux-aarch64.tar.gz` in the same GitHub release and checksum list,
+  uploads it to the store as `packages/stupid-app-linux-aarch64.tar.gz`, and purges and verifies
+  both public URLs. The x86_64 asset name and store URL are unchanged.
+- The README's Linux install command picks the package with `uname -m`.
+
+### Decisions
+
+- `publish` needs both builds, so a release never lacks one architecture. A failed arm64 build
+  or a missing arm64 runner therefore holds the x86_64 release back too.
+- `scripts/cloud-setup.sh` stays x86_64 only: its toolchain mirror, SDKs and simulator are.
+
+### Verification
+
+- The `publish` steps for checksums, release, upload and purge ran locally with `curl` and `gh`
+  stubbed: both packages are published, and a wrong aarch64 checksum fails the job.
+- The workflow itself has not run on GitHub yet. Run it without `publish` first.
+
 ## 2026-12-26 - Linux Released Apart From macOS
 
 ### Summary

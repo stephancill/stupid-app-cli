@@ -1,4 +1,4 @@
-# Builds stupid-app for Linux and publishes it apart from the macOS release (release.yml), so neither
+# Builds stupid-app for Linux (x86_64 and aarch64) and publishes it apart from the macOS release (release.yml), so neither
 # waits for the other, like stupid simulator's. A pushed linux-v<version> tag publishes; so does a manual
 # run on main with publish, which tags the commit itself: Actions → Release Linux → Run workflow, or
 # `gh workflow run release-linux.yml --ref main -f publish=true`. A manual run without publish only builds.
@@ -57,13 +57,23 @@ jobs:
 
   linux:
     needs: version
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    # A multi-arch tag: each runner pulls the image for its own architecture.
     container: swift:6.4.2-noble
     defaults:
       run:
         shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - name: Build prerequisites (docs/clean-host-setup.md)
         run: |
@@ -76,9 +86,13 @@ jobs:
           swift --version
           swift build -c release --static-swift-stdlib --product stupid-app
           (cd Tools/StupidAppMacros && swift build -c release --static-swift-stdlib)
-      - name: Package stupid-app-linux-x86_64.tar.gz
+      - name: Package stupid-app-linux-${{ matrix.arch }}.tar.gz
         run: |
           set -euo pipefail
+          if [ "$(uname -m)" != "$ARCH" ]; then
+            echo "::error::This runner is $(uname -m), expected ${ARCH}"
+            exit 1
+          fi
           stage=$(mktemp -d)
           cp "$(swift build -c release --show-bin-path)/stupid-app" "$stage/stupid-app"
           cp "$(cd Tools/StupidAppMacros && swift build -c release --show-bin-path)/stupid-app-macros" "$stage/stupid-app-macros"
@@ -90,13 +104,13 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          tar -czf dist/stupid-app-linux-x86_64.tar.gz -C "$stage" \
+          tar -czf "dist/stupid-app-linux-${ARCH}.tar.gz" -C "$stage" \
             stupid-app stupid-app-macros THIRD_PARTY_NOTICES.md swift-foundation-LICENSE.md
-          tar -tzvf dist/stupid-app-linux-x86_64.tar.gz
+          tar -tzvf "dist/stupid-app-linux-${ARCH}.tar.gz"
           sha256sum dist/*
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-x86_64
+          name: linux-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
 
@@ -108,8 +122,8 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       TAG: linux-v${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
-      STORE_OBJECT: packages/stupid-app-linux-x86_64.tar.gz
-      STORE_PUBLIC_URL: https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-x86_64.tar.gz
+      PACKAGES: stupid-app-linux-x86_64.tar.gz stupid-app-linux-aarch64.tar.gz
+      STORE_PUBLIC_URL: https://stupidsim-store.stupidtech.net/packages
       STUPIDSIM_STORE_URL: ${{ secrets.STUPIDSIM_STORE_URL }}
       STUPIDSIM_STORE_KEY_ID: ${{ secrets.STUPIDSIM_STORE_KEY_ID }}
       STUPIDSIM_STORE_SECRET: ${{ secrets.STUPIDSIM_STORE_SECRET }}
@@ -133,7 +147,7 @@ jobs:
       - name: Assets and checksums
         run: |
           cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
-          (cd dist && sha256sum stupid-app-linux-x86_64.tar.gz) > checksums.txt
+          (cd dist && sha256sum $PACKAGES) > checksums.txt
           cat checksums.txt
       - name: Tag a manual publish
         if: github.event_name == 'workflow_dispatch'
@@ -152,29 +166,31 @@ jobs:
           {
             echo "stupid-app ${VERSION} for Linux. Changes: see docs/implementation-notes.md at ${TAG}."
             echo
-            echo "Assets: \`stupid-app-linux-x86_64.tar.gz\` (x86-64 Ubuntu 24.04, Swift standard library linked statically), \`THIRD_PARTY_NOTICES.md\`."
+            echo "Assets: \`stupid-app-linux-x86_64.tar.gz\` (x86-64) and \`stupid-app-linux-aarch64.tar.gz\` (arm64), for Ubuntu 24.04 with the Swift standard library linked statically; \`THIRD_PARTY_NOTICES.md\`."
             echo
             echo "SHA-256:"
             while read -r sum name; do echo "- \`${name}\`: \`${sum}\`"; done < checksums.txt
           } > notes.md
           # Never the latest release: the README's macOS downloads come from that one.
           gh release create "$TAG" --verify-tag --latest=false \
-            dist/stupid-app-linux-x86_64.tar.gz dist/THIRD_PARTY_NOTICES.md \
+            dist/stupid-app-linux-x86_64.tar.gz dist/stupid-app-linux-aarch64.tar.gz dist/THIRD_PARTY_NOTICES.md \
             --title "stupid-app for Linux ${VERSION}" --notes-file notes.md
-      - name: Upload the Linux package to the stupid simulator store
+      - name: Upload the Linux packages to the stupid simulator store
         run: |
-          code=$(curl -sS -o /dev/null -w "%{http_code}" \
-            --aws-sigv4 "aws:amz:auto:s3" \
-            --user "${STUPIDSIM_STORE_KEY_ID}:${STUPIDSIM_STORE_SECRET}" \
-            -H "Content-Type: application/gzip" \
-            -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
-            --upload-file dist/stupid-app-linux-x86_64.tar.gz \
-            "${STUPIDSIM_STORE_URL%/}/${STORE_OBJECT}")
-          if [ "$code" != "200" ]; then
-            echo "::error::Store upload failed with HTTP $code"
-            exit 1
-          fi
-      - name: Purge the cached store URL and verify the public package
+          for package in $PACKAGES; do
+            code=$(curl -sS -o /dev/null -w "%{http_code}" \
+              --aws-sigv4 "aws:amz:auto:s3" \
+              --user "${STUPIDSIM_STORE_KEY_ID}:${STUPIDSIM_STORE_SECRET}" \
+              -H "Content-Type: application/gzip" \
+              -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
+              --upload-file "dist/${package}" \
+              "${STUPIDSIM_STORE_URL%/}/packages/${package}")
+            if [ "$code" != "200" ]; then
+              echo "::error::Store upload of ${package} failed with HTTP $code"
+              exit 1
+            fi
+          done
+      - name: Purge the cached store URLs and verify the public packages
         run: |
           zone=$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
             "https://api.cloudflare.com/client/v4/zones?name=stupidtech.net" | jq -r '.result[0].id')
@@ -182,17 +198,23 @@ jobs:
             echo "::error::Could not resolve the stupidtech.net zone with the purge token"
             exit 1
           fi
-          curl -fsS -X POST -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
-            --data "{\"files\":[\"${STORE_PUBLIC_URL}\"]}" \
-            "https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache" | jq -e '.success' >/dev/null
-          expected=$(grep ' stupid-app-linux-x86_64.tar.gz$' checksums.txt | cut -d' ' -f1)
-          for attempt in 1 2 3 4 5 6; do
-            actual=$(curl -fsSL "$STORE_PUBLIC_URL" | sha256sum | cut -d' ' -f1)
-            if [ "$actual" = "$expected" ]; then
-              echo "Public store package matches ${expected}"
-              exit 0
+          for package in $PACKAGES; do
+            url="${STORE_PUBLIC_URL}/${package}"
+            curl -fsS -X POST -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
+              --data "{\"files\":[\"${url}\"]}" \
+              "https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache" | jq -e '.success' >/dev/null
+            expected=$(grep " ${package}\$" checksums.txt | cut -d' ' -f1)
+            actual=""
+            for attempt in 1 2 3 4 5 6; do
+              actual=$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)
+              if [ "$actual" = "$expected" ]; then
+                echo "Public store package ${package} matches ${expected}"
+                break
+              fi
+              sleep 10
+            done
+            if [ "$actual" != "$expected" ]; then
+              echo "::error::Public store package ${package} is ${actual}, expected ${expected}"
+              exit 1
             fi
-            sleep 10
           done
-          echo "::error::Public store package is ${actual}, expected ${expected}"
-          exit 1
