@@ -16,6 +16,15 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - Release 0.0.39: Linux arm64 Package
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.38` to `0.0.39`. The Linux release adds
+  `stupid-app-linux-aarch64.tar.gz` (next entry). No command, option or behaviour of the CLI
+  changed.
+- Only Linux needs this release; the latest macOS release can stay at 0.0.38.
+
 ## 2026-12-27 - Linux arm64 Package
 
 ### Summary
@@ -44,7 +53,8 @@ The current project plan and architecture live in `docs/engineering-handover.md`
   binaries' shared libraries resolve.
 - Not covered: `swift test` on arm64, and importing an SDK or building, signing or deploying an
   iOS app with the aarch64 package.
-- The workflow itself has not run on GitHub yet. Run it without `publish` first.
+- A Release Linux run on the branch without `publish` passed on GitHub: both the x86_64 and
+  aarch64 jobs built and uploaded their packages.
 
 ## 2026-12-26 - Linux Released Apart From macOS
 

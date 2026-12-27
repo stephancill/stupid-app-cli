@@ -46,9 +46,8 @@ curl -fL "https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-$(una
 stupid-app --version
 ```
 
-The aarch64 package is first published with the next Linux release. Building an iOS app on an
-arm64 host needs an SDK exported for it (`sdk export --host aarch64-unknown-linux-gnu`), and iOS
-simulators on Linux need x86_64.
+Building an iOS app on an arm64 host needs an SDK exported for it
+(`sdk export --host aarch64-unknown-linux-gnu`), and iOS simulators on Linux need x86_64.
 
 Building still needs a Swift toolchain whose major.minor matches the imported SDK's (6.4 for
 Xcode 27 exports). Or build from source:
