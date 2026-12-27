@@ -78,9 +78,18 @@ curl -fsSL -o alpine-setup.sh https://raw.githubusercontent.com/stephancill/stup
 sh alpine-setup.sh
 ```
 
-Then import an SDK exported with `--host aarch64-unknown-linux-gnu`. Compiling and running Swift
-programs is verified this way in an Alpine 3.24 chroot; building an iOS app isn't yet. Give a VM at
-least two CPUs: some device transport tests stall with one.
+Then get the iOS device SDK. This downloads the one `scripts/cloud-setup.sh` uses, which was exported
+for x86-64 hosts, swaps in the aarch64 linker tools, and imports it (about 2 GB free while it runs):
+
+```sh
+curl -fsSL -o aarch64-sdk.sh https://raw.githubusercontent.com/stephancill/stupid-app-cli/main/scripts/aarch64-sdk.sh
+sh aarch64-sdk.sh
+```
+
+An SDK you exported on a Mac with `--host aarch64-unknown-linux-gnu` works with `sdk import` too.
+`stupid-app new` and an unsigned debug `stupid-app build` are verified this way in an Alpine 3.24
+chroot; signing, installing and release builds aren't yet. Give a VM at least two CPUs: some device
+transport tests stall with one.
 
 To build the package yourself, on aarch64 Ubuntu 24.04 with Swift 6.4.2 on `PATH` (it installs
 Swift's Static Linux SDK, and builds a static OpenSSL):

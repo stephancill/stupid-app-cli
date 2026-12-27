@@ -2028,7 +2028,8 @@ Required recurring integration coverage:
 - First officially supported Linux architecture and distribution (x86_64 Ubuntu 24.04 is the validated proof pair). **Resolved (2026-08-19):** x86_64 Ubuntu 24.04 LTS is the official production Linux host; the isolated `iosdev-ubuntu` WSL 2 environment is a proof/reference environment, not a supported production target. aarch64 Alpine Linux
   (musl) has an experimental static package (2026-12-27, `scripts/build-linux-musl.sh`): the CLI
   runs there, and `scripts/alpine-setup.sh` installs Swift's Ubuntu toolchain with Ubuntu's glibc
-  beside musl, which compiles Swift programs; an iOS app build there is unproven. The CLI carries its own
+  beside musl. With the SDK from `scripts/aarch64-sdk.sh`, a debug iOS app builds there, in a chroot;
+  signing, installing and a real Alpine VM are unproven. The CLI carries its own
   static OpenSSL 3.5.10, so OpenSSL security fixes need a version bump in that script and a release.
 - How signing-trust updates are distributed and requalified before WWDR G3 expires or
   Apple moves supported identities to another intermediate.

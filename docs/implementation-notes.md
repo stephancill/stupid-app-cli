@@ -16,6 +16,36 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - iOS Builds On Alpine, And SDK Import On One CPU
+
+### Summary
+
+- `scripts/aarch64-sdk.sh` downloads the store's iOS device SDK and imports it on aarch64 Linux. The
+  store only has SDKs exported for x86-64 hosts, but their only host programs are `ld64.lld`,
+  `libtool` and `dsymutil`. The script replaces those with the aarch64 build of the same pinned
+  release (`DarwinTools.swift`) and updates the host triple, tools source and checksums in the
+  manifest, which `sdk import` then checks as usual.
+- `sdk import` hung forever on a host with one CPU. `SafeArchive` read `tar`'s output in detached
+  tasks while `waitUntilExit` held the only thread of Swift's cooperative pool, so `tar` blocked once
+  its listing filled the 64 KB pipe. The pipes are now read on dispatch queues.
+
+### Verification
+
+In an Alpine 3.24.4 chroot on a one-CPU aarch64 Ubuntu host, with the static musl package:
+
+- `scripts/aarch64-sdk.sh` finishes in about a minute, download included, and `doctor` passes its
+  SDK check (iPhoneOS 27.0).
+- `new` and `build` make a debug `Probe.app`, an arm64 iOS Mach-O linked to SwiftUI. It also builds
+  with `@Entry`, `@Observable` and `#Preview` added. It was not signed or run on a device.
+- The new `SafeArchiveTests` case, an archive with a listing over 64 KB, passes. With the old code
+  it hangs on this host, with `tar` blocked on the pipe.
+
+### Follow-Up
+
+- The script stops if the store's SDK has other Darwin tools than it knows, so update it with
+  `DarwinTools.swift`. Publishing an aarch64 SDK in the store would make it unnecessary.
+- Signing, installing, `release archive` and the simulator SDK are untested on Alpine.
+
 ## 2026-12-27 - Swift On Alpine Linux
 
 ### Summary
@@ -46,8 +76,7 @@ In a new Alpine 3.24.4 root, as a chroot on aarch64 Ubuntu (so with Ubuntu's ker
 
 ### Follow-Up
 
-- Import an SDK exported for `aarch64-unknown-linux-gnu` on Alpine, build an iOS app, and repeat it
-  in an Alpine VM instead of a chroot.
+- Repeat it in an Alpine VM instead of a chroot.
 
 ## 2026-12-27 - Static musl Build For Alpine Linux On aarch64 (Experimental)
 
@@ -94,9 +123,8 @@ kernel was Ubuntu's):
 
 ### Limitations And Follow-Up
 
-- There is no published Swift toolchain that runs on Alpine, so `sdk import`, `build`, `run` and
-  `release archive` need an Ubuntu 24.04 chroot or container there. That setup was not tested in an
-  Alpine VM, and no iOS app has been built with this package.
+- This package has no Swift toolchain or iOS SDK; the two entries above add them. Nothing was tested
+  in an Alpine VM.
 - Pairing and installing on a physical device were not tested from the musl build.
 - Whether device commands themselves stall on a host with one CPU, as those tests do, is unknown. Give
   a VM two or more until it is.
