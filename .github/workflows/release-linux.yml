@@ -1,4 +1,4 @@
-# Builds stupid-app for Linux and publishes it apart from the macOS release (release.yml), so neither
+# Builds stupid-app for Linux (x86_64 and aarch64) and publishes it apart from the macOS release (release.yml), so neither
 # waits for the other, like stupid simulator's. A pushed linux-v<version> tag publishes; so does a manual
 # run on main with publish, which tags the commit itself: Actions → Release Linux → Run workflow, or
 # `gh workflow run release-linux.yml --ref main -f publish=true`. A manual run without publish only builds.
@@ -57,13 +57,23 @@ jobs:
 
   linux:
     needs: version
-    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        include:
+          - arch: x86_64
+            runner: ubuntu-24.04
+          - arch: aarch64
+            runner: ubuntu-24.04-arm
+    name: linux (${{ matrix.arch }})
+    runs-on: ${{ matrix.runner }}
+    # A multi-arch tag: each runner pulls the image for its own architecture.
     container: swift:6.4.2-noble
     defaults:
       run:
         shell: bash
     env:
       VERSION: ${{ needs.version.outputs.version }}
+      ARCH: ${{ matrix.arch }}
     steps:
       - name: Build prerequisites (docs/clean-host-setup.md)
         run: |
@@ -76,9 +86,13 @@ jobs:
           swift --version
           swift build -c release --static-swift-stdlib --product stupid-app
           (cd Tools/StupidAppMacros && swift build -c release --static-swift-stdlib)
-      - name: Package stupid-app-linux-x86_64.tar.gz
+      - name: Package stupid-app-linux-${{ matrix.arch }}.tar.gz
         run: |
           set -euo pipefail
+          if [ "$(uname -m)" != "$ARCH" ]; then
+            echo "::error::This runner is $(uname -m), expected ${ARCH}"
+            exit 1
+          fi
           stage=$(mktemp -d)
           cp "$(swift build -c release --show-bin-path)/stupid-app" "$stage/stupid-app"
           cp "$(cd Tools/StupidAppMacros && swift build -c release --show-bin-path)/stupid-app-macros" "$stage/stupid-app-macros"
@@ -90,13 +104,13 @@ jobs:
             exit 1
           fi
           mkdir -p dist
-          tar -czf dist/stupid-app-linux-x86_64.tar.gz -C "$stage" \
+          tar -czf "dist/stupid-app-linux-${ARCH}.tar.gz" -C "$stage" \
             stupid-app stupid-app-macros THIRD_PARTY_NOTICES.md swift-foundation-LICENSE.md
-          tar -tzvf dist/stupid-app-linux-x86_64.tar.gz
+          tar -tzvf "dist/stupid-app-linux-${ARCH}.tar.gz"
           sha256sum dist/*
       - uses: actions/upload-artifact@v4
         with:
-          name: linux-x86_64
+          name: linux-${{ matrix.arch }}
           path: dist/
           if-no-files-found: error
 
@@ -141,6 +155,7 @@ jobs:
       VERSION: ${{ needs.version.outputs.version }}
       TAG: linux-v${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
+      PACKAGES: stupid-app-linux-x86_64.tar.gz stupid-app-linux-aarch64.tar.gz
       STORE_PUBLIC_URL: https://stupidsim-store.stupidtech.net/packages
       STUPIDSIM_STORE_URL: ${{ secrets.STUPIDSIM_STORE_URL }}
       STUPIDSIM_STORE_KEY_ID: ${{ secrets.STUPIDSIM_STORE_KEY_ID }}
@@ -168,7 +183,7 @@ jobs:
           if [ ! -f dist/stupid-app-linux-aarch64-musl.tar.gz ]; then
             echo "::warning::The musl build failed; this release has no stupid-app-linux-aarch64-musl.tar.gz, and the store keeps the last published one."
           fi
-          (cd dist && sha256sum stupid-app-linux-x86_64.tar.gz $(ls stupid-app-linux-*-musl.tar.gz 2>/dev/null)) > checksums.txt
+          (cd dist && sha256sum $PACKAGES $(ls stupid-app-linux-*-musl.tar.gz 2>/dev/null)) > checksums.txt
           cat checksums.txt
       - name: Tag a manual publish
         if: github.event_name == 'workflow_dispatch'
@@ -187,7 +202,7 @@ jobs:
           {
             echo "stupid-app ${VERSION} for Linux. Changes: see docs/implementation-notes.md at ${TAG}."
             echo
-            echo "Assets: \`stupid-app-linux-x86_64.tar.gz\` (x86-64 Ubuntu 24.04, Swift standard library linked statically), \`THIRD_PARTY_NOTICES.md\`."
+            echo "Assets: \`stupid-app-linux-x86_64.tar.gz\` (x86-64) and \`stupid-app-linux-aarch64.tar.gz\` (arm64), for Ubuntu 24.04 with the Swift standard library linked statically; \`THIRD_PARTY_NOTICES.md\`."
             if [ -f dist/stupid-app-linux-aarch64-musl.tar.gz ]; then
               echo
               echo "Experimental: \`stupid-app-linux-aarch64-musl.tar.gz\` (aarch64 Alpine Linux, fully static)."

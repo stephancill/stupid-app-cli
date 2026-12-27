@@ -54,7 +54,10 @@ from a source checkout.
   Swift SDK (registered via `swift sdk install`; `stupid-app-ios-simulator` too for
   simulators),
   OpenSSL 3.x (`libssl-dev`), `zstd`, and `zip`/`unzip`. USB installs under
-  WSL USBIP need the qualified MTU-patched `usbmuxd`.
+  WSL USBIP need the qualified MTU-patched `usbmuxd`. A prebuilt package also exists for
+  aarch64 Ubuntu 24.04; it needs an SDK for aarch64 hosts
+  (`scripts/aarch64-sdk.sh`, or `sdk export --host aarch64-unknown-linux-gnu`),
+  has no simulators, and is not yet qualified for the full workflow.
 - **Alpine Linux (experimental):** aarch64, with the static `stupid-app-linux-aarch64-musl.tar.gz`
   package. Building apps also needs `scripts/alpine-setup.sh`, which installs Swift's Ubuntu
   toolchain and glibc beside musl, and then `scripts/aarch64-sdk.sh`, which downloads and imports

@@ -8,6 +8,12 @@ Historical work belongs in `docs/implementation-notes.md`. This document should 
 
 ## Current Status
 
+**Linux arm64 package (2026-12-27).** `release-linux.yml` builds and publishes
+`stupid-app-linux-aarch64.tar.gz` beside the x86_64 package, for Ubuntu 24.04. x86_64 remains
+the production Linux host: on aarch64 `scripts/aarch64-sdk.sh` imports the device SDK and a debug
+iOS app builds, but signing and device paths are not yet qualified, x86Sim's simulators need x86_64, and
+`scripts/cloud-setup.sh` stays x86_64 only.
+
 **Dynamic frameworks (2026-11-28).** Binary targets may now be dynamic-framework
 XCFrameworks, local or remote zipped, and remote binary targets are accepted for static
 archives too. The packer embeds the platform slice under `App.app/Frameworks/` (headers and

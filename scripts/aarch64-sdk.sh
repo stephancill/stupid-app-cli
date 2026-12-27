@@ -23,6 +23,11 @@ for tool in swift stupid-app curl tar zstd; do
   command -v "$tool" >/dev/null || fail "$tool is not on PATH"
 done
 
+if swift sdk list 2>/dev/null | grep -qx stupid-app-ios; then
+  echo "The device SDK is already installed. To replace it, run 'swift sdk remove stupid-app-ios' first."
+  exit 0
+fi
+
 # On disk, not in /tmp, which may be memory. stupid-app unpacks the SDK in TMPDIR too.
 work=$(mktemp -d /var/tmp/aarch64-sdk.XXXXXX)
 trap 'rm -rf "$work"' EXIT

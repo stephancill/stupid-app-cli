@@ -40,6 +40,16 @@ In an Alpine 3.24.4 chroot on a one-CPU aarch64 Ubuntu host, with the static mus
 - The new `SafeArchiveTests` case, an archive with a listing over 64 KB, passes. With the old code
   it hangs on this host, with `tar` blocked on the pipe.
 
+After merging the Linux arm64 package (0.0.39):
+
+- On aarch64 Ubuntu 24.04, with a debug build of the CLI, `scripts/aarch64-sdk.sh` imports the SDK and
+  a new app builds. The musl package was rebuilt, passes `scripts/check-linux-musl.sh`, and builds
+  an app on Alpine again.
+- `swift test`: the four failures are tests that block a one-CPU host (previous entries), and pass
+  with four CPUs reported.
+- The `publish` steps ran locally with `curl` and `gh` stubbed: all three packages are published, only
+  the Ubuntu two when the musl one is missing, and a missing Ubuntu package or a wrong checksum fails.
+
 ### Follow-Up
 
 - The script stops if the store's SDK has other Darwin tools than it knows, so update it with
@@ -85,7 +95,7 @@ In a new Alpine 3.24.4 root, as a chroot on aarch64 Ubuntu (so with Ubuntu's ker
 - `scripts/build-linux-musl.sh` builds `stupid-app` and `stupid-app-macros` with Swift's Static
   Linux SDK and packages `stupid-app-linux-aarch64-musl.tar.gz`. `scripts/check-linux-musl.sh`
   checks a package on Alpine. `release-linux.yml` has a `linux-musl` job that runs both, and
-  publishes the package beside the x86-64 one, on GitHub and in the store.
+  publishes the package beside the Ubuntu ones, on GitHub and in the store.
 - Sources import `Musl` where they imported `Glibc`. `SOCK_*` are plain integers in musl, so those
   conditions are now `canImport(Glibc)`, not `os(Linux)`. lwIP's random source is `getentropy` on
   musl, which has no `arc4random`.
@@ -99,7 +109,7 @@ In a new Alpine 3.24.4 root, as a chroot on aarch64 Ubuntu (so with Ubuntu's ker
   host's `linux-libc-dev`, after the SDK's own headers in search order.
 - Yams 5 doesn't compile with the musl SDK (`DBL_DECIMAL_DIG` is ambiguous). The script applies
   Yams 6's fix to SwiftPM's checkout instead of moving every platform to a new major version.
-- A failed musl job doesn't block the x86-64 release: `publish` warns and leaves the package out.
+- A failed musl job doesn't block the Ubuntu packages' release: `publish` warns and leaves the package out.
 
 ### Verification
 
@@ -130,6 +140,46 @@ kernel was Ubuntu's):
   a VM two or more until it is.
 - The `linux-musl` job and the changed `publish` steps have not run on GitHub yet.
 - OpenSSL is static here, so its security fixes need a version bump in the script and a release.
+
+## 2026-12-27 - Release 0.0.39: Linux arm64 Package
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.38` to `0.0.39`. The Linux release adds
+  `stupid-app-linux-aarch64.tar.gz` (next entry). No command, option or behaviour of the CLI
+  changed.
+- Only Linux needs this release; the latest macOS release can stay at 0.0.38.
+
+## 2026-12-27 - Linux arm64 Package
+
+### Summary
+
+- `release-linux.yml`'s `linux` job is now a matrix: x86_64 on `ubuntu-24.04` and aarch64 on
+  `ubuntu-24.04-arm`, both in `swift:6.4.2-noble` (a multi-arch image). It fails if the runner's
+  architecture isn't the package's.
+- `publish` puts `stupid-app-linux-aarch64.tar.gz` in the same GitHub release and checksum list,
+  uploads it to the store as `packages/stupid-app-linux-aarch64.tar.gz`, and purges and verifies
+  both public URLs. The x86_64 asset name and store URL are unchanged.
+- The README's Linux install command picks the package with `uname -m`.
+
+### Decisions
+
+- `publish` needs both builds, so a release never lacks one architecture. A failed arm64 build
+  or a missing arm64 runner therefore holds the x86_64 release back too.
+- `scripts/cloud-setup.sh` stays x86_64 only: its toolchain mirror, SDKs and simulator are.
+
+### Verification
+
+- The `publish` steps for checksums, release, upload and purge ran locally with `curl` and `gh`
+  stubbed: both packages are published, and a wrong aarch64 checksum fails the job.
+- The `linux` job's own steps ran in the arm64 `swift:6.4.2-noble` image's root filesystem on an
+  arm64 Ubuntu 24.04 host: both release builds and the packaging step passed. Outside that image,
+  on the host, the packaged aarch64 `stupid-app` starts and reports `stupid-app 0.0.38`, and both
+  binaries' shared libraries resolve.
+- Not covered: `swift test` on arm64, and importing an SDK or building, signing or deploying an
+  iOS app with the aarch64 package.
+- A Release Linux run on the branch without `publish` passed on GitHub: both the x86_64 and
+  aarch64 jobs built and uploaded their packages.
 
 ## 2026-12-26 - Linux Released Apart From macOS
 

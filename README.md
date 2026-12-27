@@ -34,14 +34,20 @@ the same directory.
 
 ### Linux
 
-Download the prebuilt package (x86_64 Ubuntu 24.04 LTS; Swift's standard library is linked in,
-and `stupid-app-macros` must stay beside `stupid-app`):
+Download the prebuilt package for your machine, `stupid-app-linux-x86_64.tar.gz` or
+`stupid-app-linux-aarch64.tar.gz` (arm64). Both are for Ubuntu 24.04 LTS, with Swift's standard
+library linked in, and `stupid-app-macros` must stay beside `stupid-app`. `uname -m` picks the
+right one:
 
 ```bash
-curl -fL https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-x86_64.tar.gz \
+mkdir -p ~/.local/bin
+curl -fL "https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-$(uname -m).tar.gz" \
   | tar -xz -C ~/.local/bin stupid-app stupid-app-macros
 stupid-app --version
 ```
+
+Building an iOS app on an arm64 host needs an SDK for it: run `scripts/aarch64-sdk.sh`, which
+downloads the device SDK, or export one with `sdk export --host aarch64-unknown-linux-gnu`. And iOS simulators on Linux need x86_64.
 
 Building still needs a Swift toolchain whose major.minor matches the imported SDK's (6.4 for
 Xcode 27 exports). Or build from source:
@@ -118,7 +124,9 @@ Without this step the CLI works identically; the skill only adds agent guidance.
 - **Linux:** x86_64 Ubuntu 24.04 LTS — the primary deployment host for building,
   signing, and releasing iOS apps, and, with [x86Sim](https://github.com/x86sim/x86sim)
   through [stupid simulator](https://github.com/stephancill/stupid-simulator), for running
-  them in an iOS simulator.
+  them in an iOS simulator. A prebuilt package is also published for aarch64 (arm64) Ubuntu
+  24.04 LTS, without simulators; it is not yet qualified for the full build, sign and release
+  workflow.
 - **Alpine Linux (experimental):** aarch64, from a static package, with Swift's Ubuntu
   toolchain installed by `scripts/alpine-setup.sh`. See [Alpine Linux](#alpine-linux-aarch64-experimental).
 - **macOS:** Apple Silicon macOS 14+ — build against Xcode's SDK in place, or from an
