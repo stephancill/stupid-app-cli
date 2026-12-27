@@ -54,7 +54,9 @@ from a source checkout.
   Swift SDK (registered via `swift sdk install`; `stupid-app-ios-simulator` too for
   simulators),
   OpenSSL 3.x (`libssl-dev`), `zstd`, and `zip`/`unzip`. USB installs under
-  WSL USBIP need the qualified MTU-patched `usbmuxd`.
+  WSL USBIP need the qualified MTU-patched `usbmuxd`. A prebuilt package also exists for
+  aarch64 Ubuntu 24.04; it needs an SDK exported with `--host aarch64-unknown-linux-gnu`,
+  has no simulators, and is not yet qualified for the full workflow.
 - **macOS:** Apple Silicon macOS 14+. Either Xcode-present (builds in place) or
   Xcode-absent (uses an imported bundle). `run --simulator` uses Xcode's simulators
   there, and x86Sim's on Linux.

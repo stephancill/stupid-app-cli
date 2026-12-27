@@ -165,7 +165,8 @@ Publishing a new `stupid-app` version:
    - `macos` (Release) builds `stupid-app` and `stupid-app-gui` with `swift build -c release` on the
      `xcode-27` runner (Xcode 27.0, `/Applications/Xcode_27.app`) and checks the reported
      version.
-   - `linux` (Release Linux) builds in the `swift:6.4.2-noble` container (x86-64 Ubuntu 24.04, Swift 6.4.2):
+   - `linux` (Release Linux) builds in the `swift:6.4.2-noble` container (Ubuntu 24.04, Swift 6.4.2),
+     once for x86_64 on `ubuntu-24.04` and once for aarch64 on `ubuntu-24.04-arm`; `publish` needs both:
      `swift build -c release --static-swift-stdlib --product stupid-app` and, in
      `Tools/StupidAppMacros`, `swift build -c release --static-swift-stdlib`. The tarball holds
      `stupid-app`, `stupid-app-macros`, `THIRD_PARTY_NOTICES.md` and the vendored
@@ -174,12 +175,13 @@ Publishing a new `stupid-app` version:
      `swift-foundation-LICENSE.md`).
    - `publish` creates the GitHub release with **versionless asset names** and their SHA-256
      in the notes: `stupid-app-macos-arm64`, `stupid-app-gui-macos-arm64` and
-     `THIRD_PARTY_NOTICES.md` for macOS, `stupid-app-linux-x86_64.tar.gz` and
-     `THIRD_PARTY_NOTICES.md` for Linux. It fails if the release already exists. Only the macOS
+     `THIRD_PARTY_NOTICES.md` for macOS, `stupid-app-linux-x86_64.tar.gz`,
+     `stupid-app-linux-aarch64.tar.gz` and `THIRD_PARTY_NOTICES.md` for Linux. It fails if the release already exists. Only the macOS
      release is GitHub's latest, since the macOS downloads come from `releases/latest`.
-   - Release Linux's `publish` then uploads the package to stupid simulator's store as `packages/stupid-app-linux-x86_64.tar.gz` (which
-     `scripts/cloud-setup.sh` installs), purges that URL from Cloudflare's cache and checks the
-     public URL's SHA-256 matches the asset. It needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
+   - Release Linux's `publish` then uploads both packages to stupid simulator's store as
+     `packages/stupid-app-linux-x86_64.tar.gz` (which `scripts/cloud-setup.sh` installs) and
+     `packages/stupid-app-linux-aarch64.tar.gz`, purges those URLs from Cloudflare's cache and
+     checks each public URL's SHA-256 matches its asset. It needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
      `STUPIDSIM_STORE_SECRET` (the store writer key) and `CLOUDFLARE_CACHE_PURGE_TOKEN` (Zone
      Read and Cache Purge on `stupidtech.net`), and fails loudly when one is missing.
    - A manual run without `publish` only builds, on any branch. With `publish` it runs on
@@ -190,8 +192,8 @@ Publishing a new `stupid-app` version:
    `releases/latest/download/stupid-app-macos-arm64` and
    `releases/latest/download/stupid-app-gui-macos-arm64`; because the asset names carry
    no version, the `latest` download keeps working across releases without editing the
-   README. The Linux install command uses the store's public URL, which always holds the last
-   published package. Keep the asset names stable on every release.
+   README. The Linux install command uses the store's public URLs, which always hold the last
+   published packages. Keep the asset names stable on every release.
 6. Update the local installation from the published release assets using an atomic
    replacement, then verify both the reported version and checksum. Download each asset
    to a sibling `.new` path, set it executable, verify it before replacement, and only
