@@ -34,32 +34,48 @@ public enum SafeArchive {
     /// Returns the raw entries, one per line, with trailing slashes for directories.
     public static func listEntries(at archive: URL) async throws -> [String] {
         guard let tar = locateTar() else { throw Error.tarUnavailable }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tar)
-        process.arguments = ["-tf", archive.path]
-        let stdout = Pipe()
-        let stderr = Pipe()
-        process.standardOutput = stdout
-        process.standardError = stderr
-        try process.run()
-
-        // Drain both pipes before waiting to avoid pipe-buffer deadlock when the archive
-        // contains many entries or warnings.
-        let outTask = Task.detached { () -> Data in
-            stdout.fileHandleForReading.readDataToEndOfFile()
+        let result = try run(tar, ["-tf", archive.path])
+        guard result.status == 0 else {
+            throw Error.archiveListingFailed(String(decoding: result.stderr, as: UTF8.self))
         }
-        let errTask = Task.detached { () -> Data in
-            stderr.fileHandleForReading.readDataToEndOfFile()
-        }
-        process.waitUntilExit()
-        let outData = try await outTask.value
-        let errData = try await errTask.value
-        guard process.terminationStatus == 0 else {
-            throw Error.archiveListingFailed(String(decoding: errData, as: UTF8.self))
-        }
-        return String(decoding: outData, as: UTF8.self)
+        return String(decoding: result.stdout, as: UTF8.self)
             .split(separator: "\n", omittingEmptySubsequences: false)
             .map(String.init)
+    }
+
+    /// Runs `tool`, draining both pipes while it runs so that it can't block on a full one.
+    ///
+    /// The drains use dispatch queues, not tasks: `waitUntilExit` holds a thread of Swift's
+    /// cooperative pool, and on a one-CPU host that is the only one, so a task would never start.
+    private static func run(
+        _ tool: String, _ arguments: [String], in directory: URL? = nil
+    ) throws -> (status: Int32, stdout: Data, stderr: Data) {
+        let process = Process()
+        process.executableURL = URL(fileURLWithPath: tool)
+        process.arguments = arguments
+        if let directory { process.currentDirectoryURL = directory }
+        let stdout = PipeDrain()
+        let stderr = PipeDrain()
+        process.standardOutput = stdout.pipe
+        process.standardError = stderr.pipe
+        try process.run()
+        stdout.start()
+        stderr.start()
+        process.waitUntilExit()
+        return (process.terminationStatus, stdout.finish(), stderr.finish())
+    }
+
+    private final class PipeDrain: @unchecked Sendable {
+        let pipe = Pipe()
+        private let queue = DispatchQueue(label: "stupid-app.archive-output")
+        private var data = Data()
+
+        func start() {
+            queue.async { self.data = self.pipe.fileHandleForReading.readDataToEndOfFile() }
+        }
+
+        /// Waits for the end of the output. Call after `start`.
+        func finish() -> Data { queue.sync { data } }
     }
 
     /// Validates that every entry is a safe relative path. Rejects absolute paths, path
@@ -94,20 +110,9 @@ public enum SafeArchive {
         let entries = try await listEntries(at: archive)
         try validateEntries(entries)
         guard let tar = locateTar() else { throw Error.tarUnavailable }
-        let process = Process()
-        process.executableURL = URL(fileURLWithPath: tar)
-        process.currentDirectoryURL = destination
-        process.arguments = ["-xf", archive.path, "-C", destination.path]
-        let stderr = Pipe()
-        process.standardError = stderr
-        try process.run()
-        let errTask = Task.detached { () -> Data in
-            stderr.fileHandleForReading.readDataToEndOfFile()
-        }
-        process.waitUntilExit()
-        let errData = try await errTask.value
-        guard process.terminationStatus == 0 else {
-            throw Error.extractionFailed(String(decoding: errData, as: UTF8.self))
+        let result = try run(tar, ["-xf", archive.path, "-C", destination.path], in: destination)
+        guard result.status == 0 else {
+            throw Error.extractionFailed(String(decoding: result.stderr, as: UTF8.self))
         }
     }
 

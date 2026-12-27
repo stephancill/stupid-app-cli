@@ -472,7 +472,7 @@ public struct RemotepairingDiscovery: Sendable {
 
   private static func openMulticastSocket(ipv6: Bool) throws -> Int32 {
     let family = ipv6 ? AF_INET6 : AF_INET
-    #if os(Linux)
+    #if canImport(Glibc)
       let socketType = Int32(SOCK_DGRAM.rawValue)
     #else
       let socketType = SOCK_DGRAM

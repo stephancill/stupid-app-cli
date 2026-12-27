@@ -16,6 +16,147 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2026-12-27 - Release 0.0.40: Alpine Linux Package
+
+### Summary
+
+- Bumped `StupidApp.productVersion` from `0.0.39` to `0.0.40`. The Linux release adds the experimental
+  `stupid-app-linux-aarch64-musl.tar.gz`, and `sdk import` no longer hangs on hosts with one CPU (next
+  entries).
+- Only Linux needs this release; the latest macOS release can stay at 0.0.38.
+
+### Verification
+
+- A Release Linux run on the branch without `publish` passed on GitHub: the x86_64, aarch64 and musl
+  jobs, the last one's check in an `alpine:3.24` container included.
+- On a new Alpine 3.24.4 root, one script installed the package, Swift and the SDK, then built an iOS
+  app, in about 8 minutes. It was a chroot on an aarch64 server, not a VM.
+
+## 2026-12-27 - iOS Builds On Alpine, And SDK Import On One CPU
+
+### Summary
+
+- `scripts/aarch64-sdk.sh` downloads the store's iOS device SDK and imports it on aarch64 Linux. The
+  store only has SDKs exported for x86-64 hosts, but their only host programs are `ld64.lld`,
+  `libtool` and `dsymutil`. The script replaces those with the aarch64 build of the same pinned
+  release (`DarwinTools.swift`) and updates the host triple, tools source and checksums in the
+  manifest, which `sdk import` then checks as usual.
+- `sdk import` hung forever on a host with one CPU. `SafeArchive` read `tar`'s output in detached
+  tasks while `waitUntilExit` held the only thread of Swift's cooperative pool, so `tar` blocked once
+  its listing filled the 64 KB pipe. The pipes are now read on dispatch queues.
+
+### Verification
+
+In an Alpine 3.24.4 chroot on a one-CPU aarch64 Ubuntu host, with the static musl package:
+
+- `scripts/aarch64-sdk.sh` finishes in about a minute, download included, and `doctor` passes its
+  SDK check (iPhoneOS 27.0).
+- `new` and `build` make a debug `Probe.app`, an arm64 iOS Mach-O linked to SwiftUI. It also builds
+  with `@Entry`, `@Observable` and `#Preview` added. It was not signed or run on a device.
+- The new `SafeArchiveTests` case, an archive with a listing over 64 KB, passes. With the old code
+  it hangs on this host, with `tar` blocked on the pipe.
+
+After merging the Linux arm64 package (0.0.39):
+
+- On aarch64 Ubuntu 24.04, with a debug build of the CLI, `scripts/aarch64-sdk.sh` imports the SDK and
+  a new app builds. The musl package was rebuilt, passes `scripts/check-linux-musl.sh`, and builds
+  an app on Alpine again.
+- `swift test`: the four failures are tests that block a one-CPU host (previous entries), and pass
+  with four CPUs reported.
+- The `publish` steps ran locally with `curl` and `gh` stubbed: all three packages are published, only
+  the Ubuntu two when the musl one is missing, and a missing Ubuntu package or a wrong checksum fails.
+
+### Follow-Up
+
+- The script stops if the store's SDK has other Darwin tools than it knows, so update it with
+  `DarwinTools.swift`. Publishing an aarch64 SDK in the store would make it unnecessary.
+- Signing, installing, `release archive` and the simulator SDK are untested on Alpine.
+
+## 2026-12-27 - Swift On Alpine Linux
+
+### Summary
+
+- `scripts/alpine-setup.sh` installs Swift 6.4.2 on aarch64 Alpine. It is swift.org's Ubuntu 24.04
+  toolchain, with Ubuntu's glibc and libraries in the multiarch directories Alpine leaves free. This
+  replaces the previous entry's limitation that compiling needs an Ubuntu chroot or container.
+- The idea is from XForge (<https://github.com/R0GUEEE/XForge>), whose earlier embedded Alpine ran
+  Swift this way. The script here was written separately and copies none of its code.
+
+### Decisions
+
+- No native toolchain was available: Alpine's draft package (aports !99812) fails to build, and
+  mtsz/swift-alpine publishes source only.
+- Downloads are checked against Ubuntu's archive key and Swift's release key, pinned by fingerprint.
+- glibc's and musl's headers can't share `/usr/include`, so the script stops when musl's are there.
+
+### Verification
+
+In a new Alpine 3.24.4 root, as a chroot on aarch64 Ubuntu (so with Ubuntu's kernel):
+
+- The script installs everything from an empty system, and compiles, links and runs a Foundation
+  program. A second run skips what is there. Swift takes 3.4 GB.
+- `stupid-app doctor` passes its toolchain check, `swift run` builds a new package, and `swiftc`
+  expands `@Entry` through the static `stupid-app-macros`.
+- Its signature check accepts Ubuntu's `InRelease`, and rejects it when altered or checked against
+  another key. The script stops on a system with C headers already in `/usr/include`.
+
+### Follow-Up
+
+- Repeat it in an Alpine VM instead of a chroot.
+
+## 2026-12-27 - Static musl Build For Alpine Linux On aarch64 (Experimental)
+
+### Summary
+
+- `scripts/build-linux-musl.sh` builds `stupid-app` and `stupid-app-macros` with Swift's Static
+  Linux SDK and packages `stupid-app-linux-aarch64-musl.tar.gz`. `scripts/check-linux-musl.sh`
+  checks a package on Alpine. `release-linux.yml` has a `linux-musl` job that runs both, and
+  publishes the package beside the Ubuntu ones, on GitHub and in the store.
+- Sources import `Musl` where they imported `Glibc`. `SOCK_*` are plain integers in musl, so those
+  conditions are now `canImport(Glibc)`, not `os(Linux)`. lwIP's random source is `getentropy` on
+  musl, which has no `arc4random`.
+
+### Decisions
+
+- The SDK's `libssl` and `libcrypto` are BoringSSL, which has no `PSK-AES128-GCM-SHA256`, and its
+  libcurl needs them. So the script builds OpenSSL 3.5.10 with every symbol prefixed `stupid_`, and
+  both libraries go into one executable. The glibc and macOS builds link OpenSSL as before.
+- The SDK leaves out most kernel headers. `linux/if_tun.h` and the netlink ones come from the build
+  host's `linux-libc-dev`, after the SDK's own headers in search order.
+- Yams 5 doesn't compile with the musl SDK (`DBL_DECIMAL_DIG` is ambiguous). The script applies
+  Yams 6's fix to SwiftPM's checkout instead of moving every platform to a new major version.
+- A failed musl job doesn't block the Ubuntu packages' release: `publish` warns and leaves the package out.
+
+### Verification
+
+On aarch64 Ubuntu 24.04 with Swift 6.4.2, and an Alpine 3.24.4 chroot on the same host (so the
+kernel was Ubuntu's):
+
+- `scripts/build-linux-musl.sh` passes, OpenSSL built from scratch included. Both executables are
+  static, and `scripts/check-linux-musl.sh` passes on Alpine: `--version`, `doctor`'s signing-trust
+  and CoreDevice TLS checks, and the plugin's handshake. `doctor` fails only on the missing Swift
+  toolchain and SDK.
+- On Alpine, `new` makes a project `doctor` accepts, and `devices` with a throwaway key gets App
+  Store Connect's 401, so DNS, TLS, the CA bundle and ES256 signing work.
+- On Alpine, a C program around the test TLS peer completes the PSK handshake through
+  `CCoreDeviceTLS` and relays a packet both ways.
+- On Ubuntu, `swiftc` loads the static `stupid-app-macros` and expands `@Entry`; the result runs.
+- `swift test` with glibc: five tests fail on this one-core host (three suites in `DeviceKitTests`
+  and `ProcessRunnerTests`), alone and in parallel. All five pass when a preloaded library reports
+  four CPUs. They block Swift concurrency's only worker thread on a one-core host. The changes here
+  compile to the same code on glibc.
+- The Swift tests can't be built for musl: the Static Linux SDK has no `Testing` module.
+
+### Limitations And Follow-Up
+
+- This package has no Swift toolchain or iOS SDK; the two entries above add them. Nothing was tested
+  in an Alpine VM.
+- Pairing and installing on a physical device were not tested from the musl build.
+- Whether device commands themselves stall on a host with one CPU, as those tests do, is unknown. Give
+  a VM two or more until it is.
+- The changed `publish` steps first run on GitHub with the 0.0.40 release.
+- OpenSSL is static here, so its security fixes need a version bump in the script and a release.
+
 ## 2026-12-27 - Release 0.0.39: Linux arm64 Package
 
 ### Summary

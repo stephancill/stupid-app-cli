@@ -173,14 +173,17 @@ Publishing a new `stupid-app` version:
      swift-foundation licence
      (`Tools/StupidAppMacros/Sources/VendoredFoundationMacros/LICENSE.md`, as
      `swift-foundation-LICENSE.md`).
+   - `linux-musl` (Release Linux, experimental) runs `scripts/build-linux-musl.sh` in the same
+     container on an arm64 runner, then `scripts/check-linux-musl.sh` in `alpine:3.24`. The script
+     pins the Static Linux SDK and OpenSSL by SHA-256; the SDK must be the toolchain's own version,
+     so move both together. If this job fails, `publish` warns and releases without its package.
    - `publish` creates the GitHub release with **versionless asset names** and their SHA-256
      in the notes: `stupid-app-macos-arm64`, `stupid-app-gui-macos-arm64` and
      `THIRD_PARTY_NOTICES.md` for macOS, `stupid-app-linux-x86_64.tar.gz`,
-     `stupid-app-linux-aarch64.tar.gz` and `THIRD_PARTY_NOTICES.md` for Linux. It fails if the release already exists. Only the macOS
+     `stupid-app-linux-aarch64.tar.gz`, `stupid-app-linux-aarch64-musl.tar.gz` and `THIRD_PARTY_NOTICES.md` for Linux. It fails if the release already exists. Only the macOS
      release is GitHub's latest, since the macOS downloads come from `releases/latest`.
-   - Release Linux's `publish` then uploads both packages to stupid simulator's store as
-     `packages/stupid-app-linux-x86_64.tar.gz` (which `scripts/cloud-setup.sh` installs) and
-     `packages/stupid-app-linux-aarch64.tar.gz`, purges those URLs from Cloudflare's cache and
+   - Release Linux's `publish` then uploads each package to stupid simulator's store under
+     `packages/` (`scripts/cloud-setup.sh` installs `packages/stupid-app-linux-x86_64.tar.gz`), purges those URLs from Cloudflare's cache and
      checks each public URL's SHA-256 matches its asset. It needs the repository secrets `STUPIDSIM_STORE_URL`, `STUPIDSIM_STORE_KEY_ID`,
      `STUPIDSIM_STORE_SECRET` (the store writer key) and `CLOUDFLARE_CACHE_PURGE_TOKEN` (Zone
      Read and Cache Purge on `stupidtech.net`), and fails loudly when one is missing.

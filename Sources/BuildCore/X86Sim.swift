@@ -3,6 +3,8 @@ import SDKCore
 
 #if canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 /// The Linux simulator run loop: x86Sim (https://github.com/x86sim/x86sim) runs Apple's
@@ -241,9 +243,14 @@ public enum X86Sim {
   /// A device is booted when its input socket (simhid) accepts a connection, the test
   /// stupidsim uses: the socket file outlives a shutdown.
   static func isBooted(_ directory: URL) -> Bool {
-    #if canImport(Glibc)
+    #if os(Linux)
       let path = directory.appendingPathComponent("data/simhid.sock").resolvingSymlinksInPath().path
-      let fd = socket(AF_UNIX, Int32(SOCK_STREAM.rawValue), 0)
+      #if canImport(Glibc)
+        let socketType = Int32(SOCK_STREAM.rawValue)
+      #else
+        let socketType = SOCK_STREAM
+      #endif
+      let fd = socket(AF_UNIX, socketType, 0)
       guard fd >= 0 else { return false }
       defer { close(fd) }
       var address = sockaddr_un()

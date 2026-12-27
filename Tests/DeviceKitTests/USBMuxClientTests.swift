@@ -292,6 +292,8 @@ extension Collection {
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 private final class FakeUSBMuxServer: @unchecked Sendable {
@@ -323,7 +325,7 @@ private final class FakeUSBMuxServer: @unchecked Sendable {
     lockdownResponses: [@Sendable ([String: Any]) -> [String: Any]],
     responseDelay: TimeInterval = 0
   ) throws {
-    #if os(Linux)
+    #if canImport(Glibc)
       let socketType = Int32(SOCK_STREAM.rawValue)
     #else
       let socketType = SOCK_STREAM
@@ -444,7 +446,7 @@ private final class FakeUSBMuxServerUnixSocket: @unchecked Sendable {
     usbmuxResponse: @escaping @Sendable ([String: Any]) -> [String: Any],
     responseDelay: TimeInterval = 0
   ) throws {
-    #if os(Linux)
+    #if canImport(Glibc)
       let socketType = Int32(SOCK_STREAM.rawValue)
     #else
       let socketType = SOCK_STREAM

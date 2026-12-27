@@ -213,6 +213,8 @@ extension Data {
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 /// Minimal RemoteXPC HTTP/2 server that performs the handshake, pushes
@@ -320,7 +322,7 @@ private final class FakeRemoteXPCServer: @unchecked Sendable {
     serviceResponses: [Data],
     tunnelService: (serviceVersion: Data, handshakeResponse: Data)? = nil
   ) throws {
-    #if os(Linux)
+    #if canImport(Glibc)
       let socketType = Int32(SOCK_STREAM.rawValue)
     #else
       let socketType = SOCK_STREAM

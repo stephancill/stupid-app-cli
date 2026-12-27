@@ -136,6 +136,8 @@ struct CoreDeviceTLSConnectionTests {
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 private final class StalledTCPServer: @unchecked Sendable {
@@ -145,7 +147,7 @@ private final class StalledTCPServer: @unchecked Sendable {
   private let accepted = DispatchSemaphore(value: 0)
 
   init() throws {
-    #if os(Linux)
+    #if canImport(Glibc)
       let socketType = Int32(SOCK_STREAM.rawValue)
     #else
       let socketType = SOCK_STREAM

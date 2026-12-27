@@ -55,8 +55,13 @@ from a source checkout.
   simulators),
   OpenSSL 3.x (`libssl-dev`), `zstd`, and `zip`/`unzip`. USB installs under
   WSL USBIP need the qualified MTU-patched `usbmuxd`. A prebuilt package also exists for
-  aarch64 Ubuntu 24.04; it needs an SDK exported with `--host aarch64-unknown-linux-gnu`,
+  aarch64 Ubuntu 24.04; it needs an SDK for aarch64 hosts
+  (`scripts/aarch64-sdk.sh`, or `sdk export --host aarch64-unknown-linux-gnu`),
   has no simulators, and is not yet qualified for the full workflow.
+- **Alpine Linux (experimental):** aarch64, with the static `stupid-app-linux-aarch64-musl.tar.gz`
+  package. Building apps also needs `scripts/alpine-setup.sh`, which installs Swift's Ubuntu
+  toolchain and glibc beside musl, and then `scripts/aarch64-sdk.sh`, which downloads and imports
+  the iOS device SDK.
 - **macOS:** Apple Silicon macOS 14+. Either Xcode-present (builds in place) or
   Xcode-absent (uses an imported bundle). `run --simulator` uses Xcode's simulators
   there, and x86Sim's on Linux.
@@ -142,7 +147,10 @@ swift sdk list   # -> stupid-app-ios (and stupid-app-ios-simulator)
 The importer verifies the archive and every declared file checksum, rejects path
 traversal and unsafe entries, checks host-triple and Swift compatibility, then
 registers with `swift sdk install`. Alert the user if they attempt to run
-`run`/`build`/`release` without an imported SDK; there is no automatic download.
+`run`/`build`/`release` without an imported SDK; the CLI doesn't download one itself. Two scripts in
+the repository do, from stupid simulator's public store: `scripts/cloud-setup.sh` on x86_64 Ubuntu
+24.04 (with Swift and the CLI), and `scripts/aarch64-sdk.sh` on aarch64 Linux (device SDK only;
+needs `swift` and `stupid-app` on `PATH`).
 
 ## Daily workflows
 

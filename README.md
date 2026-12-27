@@ -46,8 +46,8 @@ curl -fL "https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-$(una
 stupid-app --version
 ```
 
-Building an iOS app on an arm64 host needs an SDK exported for it
-(`sdk export --host aarch64-unknown-linux-gnu`), and iOS simulators on Linux need x86_64.
+Building an iOS app on an arm64 host needs an SDK for it: run `scripts/aarch64-sdk.sh`, which
+downloads the device SDK, or export one with `sdk export --host aarch64-unknown-linux-gnu`. And iOS simulators on Linux need x86_64.
 
 Building still needs a Swift toolchain whose major.minor matches the imported SDK's (6.4 for
 Xcode 27 exports). Or build from source:
@@ -60,6 +60,49 @@ mkdir -p ~/.local/bin
 install -m 755 .build/release/stupid-app ~/.local/bin/stupid-app
 export PATH="$HOME/.local/bin:$PATH"
 stupid-app --version
+```
+
+#### Alpine Linux (aarch64, experimental)
+
+Alpine uses musl, so the Ubuntu package doesn't run there. A fully static package does:
+
+```sh
+apk add curl tar zstd zip unzip   # zstd and GNU tar unpack SDK bundles; zip and unzip package IPAs
+mkdir -p ~/.local/bin
+curl -fL https://stupidsim-store.stupidtech.net/packages/stupid-app-linux-aarch64-musl.tar.gz \
+  | tar -xz -C ~/.local/bin stupid-app stupid-app-macros
+export PATH="$HOME/.local/bin:$PATH"
+stupid-app --version
+```
+
+Building apps also needs Swift, which nobody publishes for musl. This script, run as root, installs
+swift.org's Ubuntu 24.04 toolchain in `/opt` and Ubuntu's glibc and libraries beside Alpine's own
+(about 4 GB, and 5 GB free while it installs). It doesn't work beside `musl-dev` or `build-base`:
+
+```sh
+curl -fsSL -o alpine-setup.sh https://raw.githubusercontent.com/stephancill/stupid-app-cli/main/scripts/alpine-setup.sh
+sh alpine-setup.sh
+```
+
+Then get the iOS device SDK. This downloads the one `scripts/cloud-setup.sh` uses, which was exported
+for x86-64 hosts, swaps in the aarch64 linker tools, and imports it (about 2 GB free while it runs):
+
+```sh
+curl -fsSL -o aarch64-sdk.sh https://raw.githubusercontent.com/stephancill/stupid-app-cli/main/scripts/aarch64-sdk.sh
+sh aarch64-sdk.sh
+```
+
+An SDK you exported on a Mac with `--host aarch64-unknown-linux-gnu` works with `sdk import` too.
+`stupid-app new` and an unsigned debug `stupid-app build` are verified this way in an Alpine 3.24
+chroot; signing, installing and release builds aren't yet. Give a VM at least two CPUs: some device
+transport tests stall with one.
+
+To build the package yourself, on aarch64 Ubuntu 24.04 with Swift 6.4.2 on `PATH` (it installs
+Swift's Static Linux SDK, and builds a static OpenSSL):
+
+```bash
+sudo apt-get install -y binutils curl git linux-libc-dev make perl pkg-config
+bash scripts/build-linux-musl.sh   # dist/stupid-app-linux-aarch64-musl.tar.gz
 ```
 
 Verify the installation with `stupid-app doctor` once you have imported an iOS SDK
@@ -84,6 +127,8 @@ Without this step the CLI works identically; the skill only adds agent guidance.
   them in an iOS simulator. A prebuilt package is also published for aarch64 (arm64) Ubuntu
   24.04 LTS, without simulators; it is not yet qualified for the full build, sign and release
   workflow.
+- **Alpine Linux (experimental):** aarch64, from a static package, with Swift's Ubuntu
+  toolchain installed by `scripts/alpine-setup.sh`. See [Alpine Linux](#alpine-linux-aarch64-experimental).
 - **macOS:** Apple Silicon macOS 14+ — build against Xcode's SDK in place, or from an
   imported SDK bundle (Xcode-absent mode), including a simulator run loop.
 

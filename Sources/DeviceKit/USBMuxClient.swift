@@ -5,6 +5,8 @@ import Foundation
   import Darwin
 #elseif canImport(Glibc)
   import Glibc
+#elseif canImport(Musl)
+  import Musl
 #endif
 
 public struct USBMuxDevice: Equatable, Sendable {
@@ -782,7 +784,7 @@ final class SocketConnection: @unchecked Sendable {
   }
 
   private static func connectUnix(path: String) throws -> Int32 {
-    #if os(Linux)
+    #if canImport(Glibc)
       let socketType = Int32(SOCK_STREAM.rawValue)
     #else
       let socketType = SOCK_STREAM
@@ -806,7 +808,7 @@ final class SocketConnection: @unchecked Sendable {
     }
     let result = withUnsafePointer(to: &socketAddress) { pointer in
       pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
-        DarwinOrGlibc.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
+        PlatformSocket.connect(descriptor, $0, socklen_t(MemoryLayout<sockaddr_un>.size))
       }
     }
     guard result == 0 else {
@@ -836,7 +838,7 @@ final class SocketConnection: @unchecked Sendable {
 
     var hints = addrinfo()
     hints.ai_family = AF_UNSPEC
-    #if os(Linux)
+    #if canImport(Glibc)
       hints.ai_socktype = Int32(SOCK_STREAM.rawValue)
     #else
       hints.ai_socktype = SOCK_STREAM
@@ -853,7 +855,7 @@ final class SocketConnection: @unchecked Sendable {
     while let info = current?.pointee {
       let descriptor = socket(info.ai_family, info.ai_socktype, info.ai_protocol)
       if descriptor >= 0 {
-        if DarwinOrGlibc.connect(descriptor, info.ai_addr, info.ai_addrlen) == 0 {
+        if PlatformSocket.connect(descriptor, info.ai_addr, info.ai_addrlen) == 0 {
           return descriptor
         }
         lastError = errno
@@ -909,7 +911,7 @@ final class SocketConnection: @unchecked Sendable {
   }
 }
 
-private enum DarwinOrGlibc {
+private enum PlatformSocket {
   static func connect(
     _ descriptor: Int32,
     _ address: UnsafePointer<sockaddr>?,
@@ -919,6 +921,8 @@ private enum DarwinOrGlibc {
       Darwin.connect(descriptor, address, length)
     #elseif canImport(Glibc)
       Glibc.connect(descriptor, address, length)
+    #elseif canImport(Musl)
+      Musl.connect(descriptor, address, length)
     #endif
   }
 }

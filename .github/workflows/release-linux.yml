@@ -114,9 +114,42 @@ jobs:
           path: dist/
           if-no-files-found: error
 
+  # Static musl executables for Alpine Linux on aarch64 (experimental): the Swift Static Linux SDK and
+  # a static OpenSSL, on an arm64 runner so the result can be run here. No `container:`: the check
+  # below runs in Alpine, and GitHub's JavaScript actions don't run in arm64 Alpine containers.
+  linux-musl:
+    needs: version
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.version.outputs.version }}
+      PACKAGE: stupid-app-linux-aarch64-musl.tar.gz
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and package stupid-app-linux-aarch64-musl.tar.gz
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src swift:6.4.2-noble bash -euc '
+            apt-get update -qq
+            DEBIAN_FRONTEND=noninteractive apt-get install -y -qq \
+              binutils curl git linux-libc-dev make perl pkg-config >/dev/null
+            git config --global --add safe.directory "*"
+            bash scripts/build-linux-musl.sh'
+      - name: Run it on Alpine
+        run: |
+          docker run --rm -v "$PWD/dist:/dist:ro" -v "$PWD/scripts:/scripts:ro" \
+            alpine:3.24 sh /scripts/check-linux-musl.sh "/dist/$PACKAGE" "$VERSION"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: linux-aarch64-musl
+          path: dist/stupid-app-linux-aarch64-musl.tar.gz
+          if-no-files-found: error
+
+  # The musl package is experimental, so its failure leaves it out instead of blocking the release.
   publish:
-    needs: [version, linux]
-    if: github.event_name == 'push' || inputs.publish
+    needs: [version, linux, linux-musl]
+    if: >-
+      !cancelled() && needs.version.result == 'success' && needs.linux.result == 'success'
+      && (github.event_name == 'push' || inputs.publish)
     runs-on: ubuntu-24.04
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -147,7 +180,10 @@ jobs:
       - name: Assets and checksums
         run: |
           cp THIRD_PARTY_NOTICES.md dist/THIRD_PARTY_NOTICES.md
-          (cd dist && sha256sum $PACKAGES) > checksums.txt
+          if [ ! -f dist/stupid-app-linux-aarch64-musl.tar.gz ]; then
+            echo "::warning::The musl build failed; this release has no stupid-app-linux-aarch64-musl.tar.gz, and the store keeps the last published one."
+          fi
+          (cd dist && sha256sum $PACKAGES $(ls stupid-app-linux-*-musl.tar.gz 2>/dev/null)) > checksums.txt
           cat checksums.txt
       - name: Tag a manual publish
         if: github.event_name == 'workflow_dispatch'
@@ -167,29 +203,33 @@ jobs:
             echo "stupid-app ${VERSION} for Linux. Changes: see docs/implementation-notes.md at ${TAG}."
             echo
             echo "Assets: \`stupid-app-linux-x86_64.tar.gz\` (x86-64) and \`stupid-app-linux-aarch64.tar.gz\` (arm64), for Ubuntu 24.04 with the Swift standard library linked statically; \`THIRD_PARTY_NOTICES.md\`."
+            if [ -f dist/stupid-app-linux-aarch64-musl.tar.gz ]; then
+              echo
+              echo "Experimental: \`stupid-app-linux-aarch64-musl.tar.gz\` (aarch64 Alpine Linux, fully static)."
+            fi
             echo
             echo "SHA-256:"
             while read -r sum name; do echo "- \`${name}\`: \`${sum}\`"; done < checksums.txt
           } > notes.md
           # Never the latest release: the README's macOS downloads come from that one.
           gh release create "$TAG" --verify-tag --latest=false \
-            dist/stupid-app-linux-x86_64.tar.gz dist/stupid-app-linux-aarch64.tar.gz dist/THIRD_PARTY_NOTICES.md \
+            dist/stupid-app-linux-*.tar.gz dist/THIRD_PARTY_NOTICES.md \
             --title "stupid-app for Linux ${VERSION}" --notes-file notes.md
       - name: Upload the Linux packages to the stupid simulator store
         run: |
-          for package in $PACKAGES; do
+          while read -r _ name; do
             code=$(curl -sS -o /dev/null -w "%{http_code}" \
               --aws-sigv4 "aws:amz:auto:s3" \
               --user "${STUPIDSIM_STORE_KEY_ID}:${STUPIDSIM_STORE_SECRET}" \
               -H "Content-Type: application/gzip" \
               -H "x-amz-content-sha256: UNSIGNED-PAYLOAD" \
-              --upload-file "dist/${package}" \
-              "${STUPIDSIM_STORE_URL%/}/packages/${package}")
+              --upload-file "dist/${name}" \
+              "${STUPIDSIM_STORE_URL%/}/packages/${name}")
             if [ "$code" != "200" ]; then
-              echo "::error::Store upload of ${package} failed with HTTP $code"
+              echo "::error::Store upload of ${name} failed with HTTP $code"
               exit 1
             fi
-          done
+          done < checksums.txt
       - name: Purge the cached store URLs and verify the public packages
         run: |
           zone=$(curl -fsS -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
@@ -198,23 +238,19 @@ jobs:
             echo "::error::Could not resolve the stupidtech.net zone with the purge token"
             exit 1
           fi
-          for package in $PACKAGES; do
-            url="${STORE_PUBLIC_URL}/${package}"
+          while read -r expected name; do
+            url="${STORE_PUBLIC_URL}/${name}"
             curl -fsS -X POST -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" -H "Content-Type: application/json" \
               --data "{\"files\":[\"${url}\"]}" \
               "https://api.cloudflare.com/client/v4/zones/${zone}/purge_cache" | jq -e '.success' >/dev/null
-            expected=$(grep " ${package}\$" checksums.txt | cut -d' ' -f1)
-            actual=""
             for attempt in 1 2 3 4 5 6; do
               actual=$(curl -fsSL "$url" | sha256sum | cut -d' ' -f1)
-              if [ "$actual" = "$expected" ]; then
-                echo "Public store package ${package} matches ${expected}"
-                break
-              fi
+              if [ "$actual" = "$expected" ]; then break; fi
               sleep 10
             done
             if [ "$actual" != "$expected" ]; then
-              echo "::error::Public store package ${package} is ${actual}, expected ${expected}"
+              echo "::error::Public store package ${name} is ${actual}, expected ${expected}"
               exit 1
             fi
-          done
+            echo "Public store package ${name} matches ${expected}"
+          done < checksums.txt

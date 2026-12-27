@@ -3,8 +3,7 @@ import SDKCore
 import Testing
 
 /// Hermetic tests for `SafeArchive.validateEntries`, the security-critical path
-/// validation that runs before any SDK archive extraction. No real archive or `tar`
-/// process is involved; only the pure entry-validation function is exercised.
+/// validation that runs before any SDK archive extraction, and one real `tar` round trip.
 struct SafeArchiveTests {
     @Test("accepts nested relative paths")
     func acceptsRelativePaths() throws {
@@ -81,5 +80,36 @@ struct SafeArchiveTests {
         #expect(throws: SafeArchive.Error.self) {
             try SafeArchive.validateEntries(["C:/evil"])
         }
+    }
+
+    /// A pipe holds 64 KB. `tar` blocks, and the import hangs, if nothing reads the rest while it
+    /// runs, which happened on one-CPU hosts.
+    @Test("lists and extracts an archive whose listing overflows a pipe", .timeLimit(.minutes(1)))
+    func extractsLongListing() async throws {
+        let files = FileManager.default
+        let root = files.temporaryDirectory.appendingPathComponent("SafeArchiveTests-\(UUID().uuidString)")
+        defer { try? files.removeItem(at: root) }
+        let source = root.appendingPathComponent("source/bundle")
+        let destination = root.appendingPathComponent("destination")
+        try files.createDirectory(at: source, withIntermediateDirectories: true)
+        try files.createDirectory(at: destination, withIntermediateDirectories: true)
+        let padding = String(repeating: "x", count: 200)
+        for index in 0..<500 {
+            try Data().write(to: source.appendingPathComponent("\(padding)-\(index)"))
+        }
+        let archive = root.appendingPathComponent("bundle.tar")
+        let tar = Process()
+        tar.executableURL = URL(fileURLWithPath: "/usr/bin/env")
+        tar.arguments = [
+            "tar", "-cf", archive.path, "-C", root.appendingPathComponent("source").path, "bundle",
+        ]
+        try tar.run()
+        tar.waitUntilExit()
+        #expect(tar.terminationStatus == 0)
+
+        try await SafeArchive.extract(archive: archive, to: destination)
+        let extracted = try files.contentsOfDirectory(
+            atPath: destination.appendingPathComponent("bundle").path)
+        #expect(extracted.count == 500)
     }
 }
