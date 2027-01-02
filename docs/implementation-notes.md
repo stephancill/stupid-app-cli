@@ -16,6 +16,24 @@ Do not include personal information, credentials, private keys, tokens, certific
 
 The current project plan and architecture live in `docs/engineering-handover.md`. Update that document when an implementation-note entry changes current truth. Historical entries record the implementation at their date. Use the current handover and bundled command reference for operational instructions.
 
+## 2027-01-02 - iCloud capability enables with its version
+
+### Summary
+
+- `enableBundleIDCapability` now sends `settings: [{key: ICLOUD_VERSION, options: [{key: XCODE_6}]}]` with
+  `ICLOUD`. Without it App Store Connect answers HTTP 409 "cannot have the CloudkitVersion 'null'", so
+  `signing setup` warned, left iCloud off the App ID and the new profile failed to authorize
+  `com.apple.developer.ubiquity-kvstore-identifier`.
+
+### Verification
+
+- `swift build` succeeded. `signing setup` from the local build enabled `ICLOUD` on an App ID that lacked it and
+  created distribution and development profiles that authorize the key-value storage entitlement.
+
+### Follow-up
+
+- Not released yet: the installed CLI still has the old request.
+
 ## 2026-12-27 - Release 0.0.40: Alpine Linux Package
 
 ### Summary

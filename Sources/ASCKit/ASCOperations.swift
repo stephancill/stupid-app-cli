@@ -79,10 +79,16 @@ public struct ASCOperations: Sendable {
     public func enableBundleIDCapability(bundleIDResourceID: String, capabilityType: String) throws {
         let existing = try listBundleIDCapabilities(bundleIDResourceID: bundleIDResourceID)
         if existing.contains(capabilityType) { return }
+        var attributes: [String: Any] = ["capabilityType": capabilityType]
+        // App Store Connect rejects iCloud without a version ("CloudkitVersion 'null'"); Xcode 6 and later is the
+        // current one, which covers key-value storage and CloudKit.
+        if capabilityType == "ICLOUD" {
+            attributes["settings"] = [["key": "ICLOUD_VERSION", "options": [["key": "XCODE_6"]]]]
+        }
         _ = try client.request(method: .post, path: "bundleIdCapabilities", body: [
             "data": [
                 "type": "bundleIdCapabilities",
-                "attributes": ["capabilityType": capabilityType],
+                "attributes": attributes,
                 "relationships": [
                     "bundleId": [
                         "data": ["type": "bundleIds", "id": bundleIDResourceID],
